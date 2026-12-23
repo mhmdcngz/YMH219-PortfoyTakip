@@ -1,0 +1,26 @@
+# PortfoyTakip'in SQL Server veritabanını Docker'da çalıştırır.
+# Başlatmak için: docker compose up -d
+# Durdurmak için: docker compose stop
+name: portfoytakip
+
+services:
+  veritabani:
+    # Sürüm sabit, kendiliğinden değişmez.
+    image: mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04
+    container_name: portfoytakip-sql
+    environment:
+      # SQL Server lisans şartları kabul edilmeden açılmaz.
+      ACCEPT_EULA: "Y"
+      # Geliştirme ve test için ücretsiz sürüm.
+      MSSQL_PID: "Developer"
+      # Parola .env dosyasından okunur, buraya yazılmaz.
+      MSSQL_SA_PASSWORD: "${SA_PAROLA:?.env dosyasında SA_PAROLA tanımlı olmalı}"
+    ports:
+      # Veritabanına yalnızca bu bilgisayardan bağlanılabilir.
+      - "127.0.0.1:1433:1433"
+    volumes:
+      # Veriler burada saklanır, konteyner silinse de kaybolmaz.
+      - sqlverisi:/var/opt/mssql
+
+volumes:
+  sqlverisi:
