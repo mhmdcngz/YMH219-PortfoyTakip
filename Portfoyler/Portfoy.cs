@@ -1,3 +1,5 @@
+using PortfoyTakip.Varliklar;
+
 namespace PortfoyTakip.Portfoyler;
 
 // Kullanıcının işlemlerini topladığı portföy, örneğin "Uzun vade".
@@ -26,6 +28,50 @@ public class Portfoy
 
     // Portföyün adını değiştirir.
     public void AdDegistir(string yeniAd) => Ad = AdDogrula(yeniAd);
+
+    // Yeni alış veya satış ekler. Elde olandan fazlası satılamaz.
+    public Islem IslemEkle(Varlik varlik, IslemTuru tur, decimal miktar, decimal birimFiyat, DateTime tarih)
+    {
+        var islem = new Islem(this, varlik, tur, miktar, birimFiyat, tarih);
+
+        // Yeni işlemle birlikte hesaplanır, satış fazlaysa hata oluşur ve işlem eklenmez.
+        _ = new Pozisyon(varlik, IslemleriBul(varlik).Append(islem));
+
+        _islemler.Add(islem);
+        return islem;
+    }
+
+    // İşlemi siler. Sonraki bir satış bu işleme dayanıyorsa silmeye izin vermez.
+    public void IslemSil(Islem islem)
+    {
+        if (!_islemler.Contains(islem))
+            throw new ArgumentException("İşlem bu portföyde bulunamadı.");
+
+        try
+        {
+            // İşlem yokmuş gibi hesaplanır.
+            _ = new Pozisyon(islem.Varlik, IslemleriBul(islem.Varlik).Where(i => i != islem));
+        }
+        catch (InvalidOperationException hata)
+        {
+            throw new InvalidOperationException("Bu işlem silinemez. Silinirse " + hata.Message, hata);
+        }
+
+        _islemler.Remove(islem);
+    }
+
+    // Verilen varlığın bu portföydeki durumunu hesaplar.
+    public Pozisyon PozisyonHesapla(Varlik varlik) => new(varlik, IslemleriBul(varlik));
+
+    // Portföyde işlemi olan bütün varlıkların durumunu hesaplar.
+    public List<Pozisyon> PozisyonlariHesapla() =>
+        _islemler.GroupBy(i => (i.Varlik.Tur, i.Varlik.Sembol))
+            .Select(grup => new Pozisyon(grup.First().Varlik, grup))
+            .ToList();
+
+    // Bir varlığın işlemlerini bulur. Tür ve sembol birlikte varlığı tek başına belirler.
+    private IEnumerable<Islem> IslemleriBul(Varlik varlik) =>
+        _islemler.Where(i => i.Varlik.Tur == varlik.Tur && i.Varlik.Sembol == varlik.Sembol);
 
     // Adın boş veya çok uzun olmadığını kontrol eder, baştaki ve sondaki boşlukları siler.
     private static string AdDogrula(string ad)

@@ -8,8 +8,8 @@ public class Islem
     // EF Core kayıtları veritabanından okurken bu kurucuyu kullanır.
     private Islem() { }
 
-    // Bilgileri kontrol ederek yeni işlem oluşturur.
-    public Islem(Portfoy portfoy, Varlik varlik, IslemTuru tur, decimal miktar, decimal birimFiyat, DateTime tarih)
+    // Bilgileri kontrol ederek yeni işlem oluşturur. Satış kontrolü için Portfoy.IslemEkle kullanılır.
+    internal Islem(Portfoy portfoy, Varlik varlik, IslemTuru tur, decimal miktar, decimal birimFiyat, DateTime tarih)
     {
         ArgumentNullException.ThrowIfNull(portfoy);
         ArgumentNullException.ThrowIfNull(varlik);
