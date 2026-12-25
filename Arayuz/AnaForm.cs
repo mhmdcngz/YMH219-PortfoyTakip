@@ -1,3 +1,6 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
 using DevExpress.XtraEditors;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -131,6 +134,7 @@ public class AnaForm : XtraForm
             sayfa.IslemEkleIstendi += async () => await IslemEkleAsync();
             sayfa.DuzenlemeIstendi += IslemDuzenle;
             sayfa.SilmeIstendi += async islem => await IslemSilAsync(islem);
+            sayfa.ExcelIstendi += () => ExceleAktar(sayfa);
             _sayfa = sayfa;
         }
         else if (_sayfaAdi == YanMenu.YapayZeka)
@@ -341,6 +345,47 @@ public class AnaForm : XtraForm
         string soru = $"{islem.Tarih:dd.MM.yyyy} tarihli {Bicim.Miktar(islem.Miktar, islem.Varlik.Birim)} {islem.Varlik.Ad} {tur} işlemi silinsin mi?";
         if (XtraMessageBox.Show(this, soru, "İşlemi Sil", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
             await CalistirAsync(() => _servis.IslemSilAsync(_seciliPortfoy!, islem.Id));
+    }
+
+    // Kaydedilecek yeri sorup işlemleri Excel dosyasına aktarır.
+    private void ExceleAktar(IslemlerSayfasi sayfa)
+    {
+        // Portföy adında dosya adına yazılamayan karakterler olabilir, örneğin "/".
+        string ad = string.Join("_", _seciliPortfoy!.Ad.Split(Path.GetInvalidFileNameChars()));
+        using var pencere = new SaveFileDialog
+        {
+            Title = "Excel'e Aktar",
+            Filter = "Excel dosyası (*.xlsx)|*.xlsx",
+            FileName = $"{ad} işlemler {DateTime.Today:yyyy-MM-dd}.xlsx"
+        };
+        if (pencere.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        try
+        {
+            sayfa.ExceleAktar(pencere.FileName);
+        }
+        catch (Exception hata) when (hata is IOException or UnauthorizedAccessException)
+        {
+            HataGoster("Dosya kaydedilemedi. Aynı dosya Excel'de açıksa kapatıp yeniden dene.");
+            return;
+        }
+
+        if (XtraMessageBox.Show(this, "Dosya kaydedildi. Şimdi açılsın mı?", "Excel'e Aktar", MessageBoxButtons.YesNo) == DialogResult.Yes)
+            DosyayiAc(pencere.FileName);
+    }
+
+    // Dosyayı bilgisayardaki varsayılan programla açar.
+    private void DosyayiAc(string dosyaYolu)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(dosyaYolu) { UseShellExecute = true });
+        }
+        catch (Win32Exception)
+        {
+            HataGoster("Bu dosyayı açacak bir program bulunamadı. Dosya kaydedildi, başka bir bilgisayarda açabilirsin.");
+        }
     }
 
     // Fiyatları günceller. Kendiliğinden çalışırken hata penceresi açmaz, durumu ekrana yazar.

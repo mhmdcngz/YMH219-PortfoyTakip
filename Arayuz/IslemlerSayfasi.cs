@@ -8,6 +8,7 @@ public class IslemlerSayfasi : UserControl
 {
     // Üstteki düğmeler.
     private readonly SimpleButton _ekle = Kontroller.Dugme("+  İşlem Ekle", 124, onemli: true);
+    private readonly SimpleButton _excel = Kontroller.Dugme("Excel'e Aktar", 124);
     private readonly SimpleButton _duzenle = Kontroller.Dugme("Düzenle", 100);
     private readonly SimpleButton _sil = Kontroller.Dugme("İşlemi Sil", 104);
 
@@ -22,6 +23,7 @@ public class IslemlerSayfasi : UserControl
     public event Action? IslemEkleIstendi;
     public event Action<Islem>? DuzenlemeIstendi;
     public event Action<Islem>? SilmeIstendi;
+    public event Action? ExcelIstendi;
 
     // Sayfayı oluşturur ve düğmeleri olaylara bağlar.
     public IslemlerSayfasi()
@@ -37,6 +39,7 @@ public class IslemlerSayfasi : UserControl
         Controls.Add(UstSatirOlustur());
 
         _ekle.Click += (_, _) => IslemEkleIstendi?.Invoke();
+        _excel.Click += (_, _) => ExcelIstendi?.Invoke();
         _duzenle.Click += (_, _) => SeciliIslemle(DuzenlemeIstendi);
         _sil.Click += (_, _) => SeciliIslemle(SilmeIstendi);
         _tablo.IslemAcildi += () => SeciliIslemle(DuzenlemeIstendi);
@@ -53,8 +56,12 @@ public class IslemlerSayfasi : UserControl
         _islemSayisi.Text = islemler.Count == 0 ? "" : $"{islemler.Count} işlem · Tutarlar TL";
         _tablo.Goster(islemler, bosYazi);
         _ekle.Enabled = portfoy is not null;
+        _excel.Enabled = islemler.Count > 0;
         DugmeleriAyarla();
     }
+
+    // Tablodaki işlemleri verilen dosyaya kaydeder.
+    public void ExceleAktar(string dosyaYolu) => _tablo.ExceleAktar(dosyaYolu);
 
     // Seçili işlem yoksa düzenleme ve silme kapalıdır.
     private void DugmeleriAyarla() => _duzenle.Enabled = _sil.Enabled = _tablo.SeciliIslem() is not null;
@@ -69,18 +76,19 @@ public class IslemlerSayfasi : UserControl
     // Portföy adı solda, düğmeler sağdadır.
     private TableLayoutPanel UstSatirOlustur()
     {
-        var satir = new TableLayoutPanel { Dock = DockStyle.Top, Height = 56, ColumnCount = 4, RowCount = 1 };
+        var satir = new TableLayoutPanel { Dock = DockStyle.Top, Height = 56, ColumnCount = 5, RowCount = 1 };
         satir.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 4; i++)
             satir.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
         _baslik.Dock = DockStyle.Fill;
         _baslik.Margin = new Padding(0, 0, 0, 14);
         _ekle.Margin = Padding.Empty;
         satir.Controls.Add(_baslik, 0, 0);
-        satir.Controls.Add(_duzenle, 1, 0);
-        satir.Controls.Add(_sil, 2, 0);
-        satir.Controls.Add(_ekle, 3, 0);
+        satir.Controls.Add(_excel, 1, 0);
+        satir.Controls.Add(_duzenle, 2, 0);
+        satir.Controls.Add(_sil, 3, 0);
+        satir.Controls.Add(_ekle, 4, 0);
         return satir;
     }
 }
