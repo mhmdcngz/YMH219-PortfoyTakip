@@ -7,6 +7,9 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>Kaynaklar\uygulama.ico</ApplicationIcon>
+
+    <!-- Testler ayrı bir projedir, programın içine derlenmez. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Testler\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
