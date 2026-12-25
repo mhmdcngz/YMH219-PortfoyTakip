@@ -152,6 +152,7 @@ public class AnaForm : XtraForm
             sayfa.YeniPortfoyIstendi += async () => await PortfoyEkleAsync();
             sayfa.PortfoySilIstendi += async () => await PortfoySilAsync();
             sayfa.GuncellemeIstendi += async () => await FiyatlariGuncelleAsync(kullaniciIstedi: true);
+            sayfa.HedefIstendi += HedefBelirle;
             sayfa.VarlikIslemiIstendi += async (varlik, tur) => await IslemEkleAsync(varlik, tur);
             sayfa.IslemEkleIstendi += async () => await IslemEkleAsync();
             _sayfa = sayfa;
@@ -345,6 +346,17 @@ public class AnaForm : XtraForm
         string soru = $"{islem.Tarih:dd.MM.yyyy} tarihli {Bicim.Miktar(islem.Miktar, islem.Varlik.Birim)} {islem.Varlik.Ad} {tur} işlemi silinsin mi?";
         if (XtraMessageBox.Show(this, soru, "İşlemi Sil", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
             await CalistirAsync(() => _servis.IslemSilAsync(_seciliPortfoy!, islem.Id));
+    }
+
+    // Hedef dağılım penceresini açar.
+    private void HedefBelirle()
+    {
+        if (_seciliPortfoy is null)
+            return;
+
+        using var pencere = new HedefPenceresi(_seciliPortfoy,
+            yuzdeler => DeneAsync(() => _servis.HedefleriKaydetAsync(_seciliPortfoy!, yuzdeler)));
+        pencere.ShowDialog(this);
     }
 
     // Kaydedilecek yeri sorup işlemleri Excel dosyasına aktarır.

@@ -42,6 +42,7 @@ public class PortfoySayfasi : UserControl
     public event Action? PortfoySilIstendi;
     public event Action? GuncellemeIstendi;
     public event Action? IslemEkleIstendi;
+    public event Action? HedefIstendi;
     public event Action<Varlik, IslemTuru>? VarlikIslemiIstendi;
 
     // Sayfayı oluşturur ve düğmeleri olaylara bağlar.
@@ -63,6 +64,7 @@ public class PortfoySayfasi : UserControl
                 PortfoySecildi?.Invoke(secenek.Portfoy);
         };
         _islemEkle.Click += (_, _) => IslemEkleIstendi?.Invoke();
+        _dagilim.HedefIstendi += () => HedefIstendi?.Invoke();
         _tablo.IslemIstendi += (varlik, tur) => VarlikIslemiIstendi?.Invoke(varlik, tur);
     }
 
@@ -91,7 +93,7 @@ public class PortfoySayfasi : UserControl
         IReadOnlyList<Pozisyon> eldekiler = ozet?.Eldekiler ?? [];
         _varlikSayisi.Text = eldekiler.Count == 0 ? "" : $"{eldekiler.Count} varlık · Tutarlar TL";
         _tablo.Goster(eldekiler, bosYazi);
-        _dagilim.Goster(ozet?.Dagilim ?? []);
+        _dagilim.Goster(ozet?.Dagilim ?? [], hedefBelirlenebilir: secili is not null);
     }
 
     // Güncelleme sürerken düğmeyi kapatır ve durumu yazar.

@@ -17,6 +17,9 @@ public class PortfoyContext : DbContext
     // İşlemler tablosu.
     public DbSet<Islem> Islemler => Set<Islem>();
 
+    // Hedef dağılımlar tablosu.
+    public DbSet<HedefDagilim> HedefDagilimlar => Set<HedefDagilim>();
+
     // Hangi veritabanına bağlanılacağını belirler.
     protected override void OnConfiguring(DbContextOptionsBuilder ayarlar)
     {
@@ -72,6 +75,22 @@ public class PortfoyContext : DbContext
 
         // Altının birimi sayı yerine yazı olarak saklanır.
         model.Entity<Altin>().Property(a => a.AltinBirimi).HasConversion<string>().HasMaxLength(20);
+
+        model.Entity<HedefDagilim>(hedef =>
+        {
+            hedef.Property(h => h.VarlikTuru).HasMaxLength(20);
+            hedef.Property(h => h.Yuzde).HasPrecision(5, 2);
+
+            // Hatalı yüzde programı atlayıp gelse bile veritabanı kabul etmez.
+            hedef.ToTable(tablo => tablo.HasCheckConstraint("CK_HedefDagilimlar_Yuzde", "[Yuzde] > 0 AND [Yuzde] <= 100"));
+
+            // Bir portföyde her türün tek hedefi olur.
+            hedef.HasIndex(h => new { h.PortfoyId, h.VarlikTuru }).IsUnique();
+
+            // Portföy silinirse hedefleri de silinir.
+            hedef.HasOne(h => h.Portfoy).WithMany(p => p.Hedefler)
+                .HasForeignKey(h => h.PortfoyId).OnDelete(DeleteBehavior.Cascade);
+        });
 
         model.Entity<Islem>(islem =>
         {

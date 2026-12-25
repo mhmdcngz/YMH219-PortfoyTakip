@@ -86,6 +86,7 @@ public class GeminiServisi : IYapayZekaServisi
         - maddeler: 3 veya 4 kısa cümle. Dağılımın dengesi, en çok kazandıran, en çok kaybettiren ve bir yerde yoğunlaşma varsa bunun ne anlama geldiği.
         - Yalnızca verilen rakamları kullan. Hesap yapma, toplama veya çıkarma yapma, yeni rakam yazma.
         - Rakamları verildiği biçimde yaz, örneğin %5,8 ve 1.234,50 TL. Zararı "zarar" sözüyle anlat, eksi işareti koyma.
+        - Kullanıcının hedefi verildiyse en büyük sapmayı bir maddede anlat. Verilmediyse hedeften söz etme.
         - Al, sat, tut, artır, azalt gibi önerilerde bulunma. Fiyatların nereye gideceği hakkında tahmin yapma.
         - Verilmeyen bilgiyi, haberi veya nedeni uydurma.
         - "Sen" diye hitap et, abartılı övgü veya korkutucu söz kullanma.

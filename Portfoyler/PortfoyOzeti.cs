@@ -20,9 +20,11 @@ public class PortfoyOzeti
         ToplamMaliyet = fiyatlilar.Sum(p => p.ToplamMaliyet);
         FiyatsizSayisi = Eldekiler.Count - fiyatlilar.Count;
 
-        // Her türün toplam değeri, büyükten küçüğe.
-        Dagilim = fiyatlilar.GroupBy(p => p.Varlik.Tur)
-            .Select(grup => (Tur: grup.Key, Deger: grup.Sum(p => p.GuncelDeger!.Value)))
+        // Elde olan ve hedefi olan türler. Hedefi olup elde olmayan tür de %0 olarak görünür.
+        HedefVar = portfoy.Hedefler.Count > 0;
+        Dagilim = fiyatlilar.Select(p => p.Varlik.Tur)
+            .Union(portfoy.Hedefler.Select(h => h.VarlikTuru))
+            .Select(tur => DurumHesapla(tur, fiyatlilar, portfoy))
             .OrderByDescending(d => d.Deger)
             .ToList();
     }
@@ -48,6 +50,20 @@ public class PortfoyOzeti
     // Fiyatı henüz bilinmeyen varlık sayısı.
     public int FiyatsizSayisi { get; }
 
-    // Türlerin toplam değerleri, grafik için kullanılır.
-    public IReadOnlyList<(string Tur, decimal Deger)> Dagilim { get; }
+    // Portföyde hedef dağılım belirlenmiş mi?
+    public bool HedefVar { get; }
+
+    // Türlerin değeri, payı ve hedefi, büyükten küçüğe.
+    public IReadOnlyList<TurDurumu> Dagilim { get; }
+
+    // Bir türün değerini, payını ve hedefini hesaplar.
+    private TurDurumu DurumHesapla(string tur, List<Pozisyon> fiyatlilar, Portfoy portfoy)
+    {
+        decimal deger = fiyatlilar.Where(p => p.Varlik.Tur == tur).Sum(p => p.GuncelDeger!.Value);
+        decimal pay = ToplamDeger == 0 ? 0 : deger / ToplamDeger * 100;
+
+        // Hedef kullanılıyorsa hedefi yazılmayan türün hedefi sıfırdır.
+        decimal? hedef = HedefVar ? portfoy.Hedefler.FirstOrDefault(h => h.VarlikTuru == tur)?.Yuzde ?? 0 : null;
+        return new TurDurumu(tur, deger, pay, hedef);
+    }
 }

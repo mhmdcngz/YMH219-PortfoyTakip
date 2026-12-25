@@ -59,7 +59,7 @@ public class YorumKarti : Kart
         ust.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
 
         Label baslik = Kontroller.Yazi("Portföy yorumu", 14, Tema.Secili.Yazi, kalin: true);
-        Label aciklama = Kontroller.Yazi("Varlıkların adı, değeri ve kâr/zararı Google Gemini'ye gönderilir. Rakamları program hesaplar.",
+        Label aciklama = Kontroller.Yazi("Varlıkların adı, değeri, kâr/zararı ve hedeflerin Google Gemini'ye gönderilir. Rakamları program hesaplar.",
             10.5f, Tema.Secili.SolukYazi);
         baslik.Dock = aciklama.Dock = DockStyle.Fill;
         baslik.Margin = aciklama.Margin = Padding.Empty;

@@ -22,8 +22,14 @@ public static partial class PortfoyMetni
         metin.AppendLine($"Satışlardan kesinleşen kâr veya zarar: {Tutar(ozet.GerceklesenKar)}");
 
         metin.AppendLine("Türlere göre dağılım:");
-        foreach ((string tur, decimal deger) in ozet.Dagilim)
-            metin.AppendLine($"- {tur}: {Tutar(deger)}, payı {Yuzde(deger / ozet.ToplamDeger * 100)}");
+        foreach (TurDurumu durum in ozet.Dagilim)
+        {
+            // Hedef varsa sapmayı da biz hesaplarız.
+            string hedef = durum is { Hedef: decimal istenen, Fark: decimal fark }
+                ? $", kullanıcının hedefi {Yuzde(istenen)}, hedeften {Math.Abs(fark).ToString("N1", Turkce)} puan {(fark < 0 ? "eksik" : "fazla")}"
+                : "";
+            metin.AppendLine($"- {durum.Tur}: {Tutar(durum.Deger)}, payı {Yuzde(durum.Pay)}{hedef}");
+        }
 
         // Fiyatı bilinmeyen varlıklar toplamlara girmediği için ayrı yazılır.
         List<Pozisyon> fiyatlilar = ozet.Eldekiler.Where(p => p.GuncelDeger is not null).ToList();

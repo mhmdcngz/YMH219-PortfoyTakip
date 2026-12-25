@@ -11,6 +11,9 @@ public class Portfoy
     // İşlemler dışarıdan değiştirilemesin diye liste gizli tutulur.
     private readonly List<Islem> _islemler = [];
 
+    // Türlere göre hedef paylar.
+    private readonly List<HedefDagilim> _hedefler = [];
+
     // Adı kontrol ederek yeni portföy oluşturur.
     public Portfoy(string ad)
     {
@@ -25,6 +28,9 @@ public class Portfoy
 
     // Portföydeki işlemler. Dışarıdan yalnızca okunabilir.
     public IReadOnlyCollection<Islem> Islemler => _islemler;
+
+    // Türlere göre hedef paylar. Hedef konmadıysa boştur.
+    public IReadOnlyCollection<HedefDagilim> Hedefler => _hedefler;
 
     // Portföyün adını değiştirir.
     public void AdDegistir(string yeniAd) => Ad = AdDogrula(yeniAd);
@@ -71,6 +77,35 @@ public class Portfoy
         }
 
         _islemler.Remove(islem);
+    }
+
+    // Türlerin hedef paylarını belirler. Payların toplamı 100 olmalıdır, hepsi sıfırsa hedef kaldırılır.
+    public void HedefleriBelirle(IReadOnlyDictionary<string, decimal> yuzdeler)
+    {
+        foreach ((string tur, decimal yuzde) in yuzdeler)
+        {
+            if (!VarlikKatalogu.Turler.Contains(tur))
+                throw new ArgumentException($"Bilinmeyen varlık türü: {tur}");
+            if (yuzde < 0 || yuzde > 100)
+                throw new ArgumentException($"{tur} hedefi 0 ile 100 arasında olmalı.");
+            if (decimal.Round(yuzde, 2) != yuzde)
+                throw new ArgumentException($"{tur} hedefinde virgülden sonra en fazla 2 basamak olabilir.");
+        }
+
+        decimal toplam = yuzdeler.Values.Sum();
+        if (toplam != 0 && toplam != 100)
+            throw new ArgumentException($"Hedeflerin toplamı %100 olmalı, şu an %{toplam:0.##}.");
+
+        // Sıfır yazılan veya hiç yazılmayan türün hedefi silinir, diğerleri güncellenir ya da eklenir.
+        _hedefler.RemoveAll(h => yuzdeler.GetValueOrDefault(h.VarlikTuru) == 0);
+        foreach ((string tur, decimal yuzde) in yuzdeler.Where(y => y.Value > 0))
+        {
+            HedefDagilim? hedef = _hedefler.Find(h => h.VarlikTuru == tur);
+            if (hedef is null)
+                _hedefler.Add(new HedefDagilim(this, tur, yuzde));
+            else
+                hedef.YuzdeDegistir(yuzde);
+        }
     }
 
     // Verilen varlığın bu portföydeki durumunu hesaplar.

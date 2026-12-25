@@ -26,6 +26,7 @@ public sealed class PortfoyServisi : IDisposable
         await _context.Varliklar.LoadAsync();
         Portfoyler = await _context.Portfoyler
             .Include(p => p.Islemler).ThenInclude(i => i.Varlik)
+            .Include(p => p.Hedefler)
             .OrderBy(p => p.Ad)
             .ToListAsync();
     }
@@ -61,8 +62,17 @@ public sealed class PortfoyServisi : IDisposable
         // Silinen kayıtlar bellekten de çıkarılır.
         foreach (Islem islem in portfoy.Islemler.ToList())
             _context.Entry(islem).State = EntityState.Detached;
+        foreach (HedefDagilim hedef in portfoy.Hedefler.ToList())
+            _context.Entry(hedef).State = EntityState.Detached;
         _context.Entry(portfoy).State = EntityState.Detached;
         Portfoyler.Remove(portfoy);
+    }
+
+    // Portföyün hedef dağılımını kaydeder.
+    public async Task HedefleriKaydetAsync(Portfoy portfoy, IReadOnlyDictionary<string, decimal> yuzdeler)
+    {
+        portfoy.HedefleriBelirle(yuzdeler);
+        await _context.SaveChangesAsync();
     }
 
     // Bir türün seçilebilen varlıkları: hazır liste ve daha önce eklenmiş olanlar.
