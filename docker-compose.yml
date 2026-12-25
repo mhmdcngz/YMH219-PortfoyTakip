@@ -8,6 +8,8 @@ services:
     # Sürüm sabit, kendiliğinden değişmez.
     image: mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04
     container_name: portfoytakip-sql
+    # Docker Desktop açılınca veritabanı da açılır. Elle durdurulduysa kapalı kalır.
+    restart: unless-stopped
     environment:
       # SQL Server lisans şartları kabul edilmeden açılmaz.
       ACCEPT_EULA: "Y"
