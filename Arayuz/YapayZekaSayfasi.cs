@@ -2,7 +2,7 @@ using DevExpress.XtraEditors;
 
 namespace PortfoyTakip.Arayuz;
 
-// Yazıyla işlem eklenen sayfa. Cümleyi ana pencereye iletir ve sonucu gösterir.
+// Yazıyla işlem eklenen ve portföyün yorumlandığı sayfa. İstekleri ana pencereye iletir, sonuçları gösterir.
 public class YapayZekaSayfasi : UserControl
 {
     // Kullanıcıya yol gösteren örnek cümleler.
@@ -25,6 +25,9 @@ public class YapayZekaSayfasi : UserControl
     // Cümle gönderilmek istendiğinde haber verir.
     public event Action<string>? CumleGonderildi;
 
+    // Portföy yorumunu gösteren kart.
+    public YorumKarti Yorum { get; } = new();
+
     // Sayfayı oluşturur ve düğmeyi olaya bağlar.
     public YapayZekaSayfasi()
     {
@@ -34,8 +37,12 @@ public class YapayZekaSayfasi : UserControl
         BackColor = Tema.Secili.Zemin;
         Padding = new Padding(16, 12, 20, 20);
 
-        var kart = new Kart { Dock = DockStyle.Top, Height = 330, Padding = new Padding(20, 14, 20, 16) };
+        var kart = new Kart { Dock = DockStyle.Top, Height = 312, Padding = new Padding(20, 14, 20, 16) };
         kart.Controls.Add(IcerikOlustur());
+
+        // Alttaki yorum kartı kalan yeri doldurur, iki kartın arasında boşluk bırakılır.
+        Controls.Add(Yorum);
+        Controls.Add(new Panel { Dock = DockStyle.Top, Height = 12, BackColor = Tema.Secili.Zemin });
         Controls.Add(kart);
 
         _hazirla.Click += (_, _) => Gonder();

@@ -36,6 +36,9 @@ public class AnaForm : XtraForm
     private string _sayfaAdi = YanMenu.Portfoyum;
     private Portfoy? _seciliPortfoy;
 
+    // Son yorum ve ait olduğu portföy. Sayfa değişince kaybolmasın diye saklanır.
+    private (int PortfoyId, string Metin) _yorum;
+
     // Fiyat durumu, tema değişince yeniden yazılabilsin diye saklanır.
     private string _durum = "";
     private bool _guncelleniyor;
@@ -134,6 +137,8 @@ public class AnaForm : XtraForm
         {
             var sayfa = new YapayZekaSayfasi();
             sayfa.CumleGonderildi += async cumle => await CumledenIslemEkleAsync(sayfa, cumle);
+            sayfa.Yorum.YorumIstendi += async () => await PortfoyuYorumlaAsync(sayfa.Yorum);
+            sayfa.Yorum.Goster(_yorum.PortfoyId == _seciliPortfoy?.Id ? _yorum.Metin : "");
             _sayfa = sayfa;
         }
         else if (_sayfaAdi == YanMenu.Portfoyum)
@@ -267,6 +272,39 @@ public class AnaForm : XtraForm
         sayfa.SonucGoster(CumleSonucMetni(sonuc, kaydedilen), hata: false, kutuyuBosalt: kaydedilen > 0);
         if (kaydedilen > 0)
             await FiyatlariGuncelleAsync(kullaniciIstedi: false);
+    }
+
+    // Seçili portföyün rakamlarını yapay zekaya yorumlatır.
+    private async Task PortfoyuYorumlaAsync(YorumKarti kart)
+    {
+        if (!_yuklendi || _seciliPortfoy is not Portfoy portfoy)
+        {
+            kart.Goster(_yuklendi ? "Önce Portföyüm sayfasından bir portföy ekle." : BaglantiYok, hata: true);
+            return;
+        }
+
+        var ozet = new PortfoyOzeti(portfoy);
+        if (ozet.ToplamDeger == 0)
+        {
+            kart.Goster("Bu portföyde yorumlanacak, fiyatı bilinen bir varlık yok.", hata: true);
+            return;
+        }
+
+        kart.Goster("Portföyün yorumlanıyor...", bekleniyor: true);
+        try
+        {
+            PortfoyYorumu yorum = await _yapayZeka.PortfoyuYorumlaAsync(ozet);
+            IEnumerable<string> satirlar = yorum.Maddeler.Select(m => $"•  {m}").Prepend(yorum.Ozet)
+                .Append($"Yorum {DateTime.Now:HH:mm} itibarıyla yazıldı.");
+            _yorum = (portfoy.Id, string.Join(Environment.NewLine + Environment.NewLine, satirlar));
+            if (!kart.IsDisposed)
+                kart.Goster(_yorum.Metin);
+        }
+        catch (Exception hata) when (hata is YapayZekaException or InvalidOperationException)
+        {
+            if (!kart.IsDisposed)
+                kart.Goster(hata.Message, hata: true);
+        }
     }
 
     // Cümleden sonra sayfada görünecek yazıyı hazırlar.
