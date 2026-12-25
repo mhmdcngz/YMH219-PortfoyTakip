@@ -7,6 +7,7 @@ using PortfoyTakip.Fiyatlar;
 using PortfoyTakip.Portfoyler;
 using PortfoyTakip.Varliklar;
 using PortfoyTakip.Veri;
+using PortfoyTakip.YapayZeka;
 
 namespace PortfoyTakip.Arayuz;
 
@@ -24,6 +25,7 @@ public class IslemPenceresi : XtraForm
     // Bilgi ve hata yazıları.
     private readonly Label _varlikBilgisi = Kontroller.Yazi("", 10, Tema.Secili.SolukYazi);
     private readonly Label _tutar = Kontroller.Yazi("0,00 TL", 15, Tema.Secili.Yazi, kalin: true);
+    private readonly Label _not = Kontroller.Yazi("", 10.5f, Tema.Vurgu, kalin: true);
     private readonly Label _hata = Kontroller.Yazi("", 10, Tema.Secili.Zarar);
 
     // Düğmeler.
@@ -103,6 +105,67 @@ public class IslemPenceresi : XtraForm
         _yon.EditValue = tur;
         _ = FiyatiHazirlaAsync();
         Shown += (_, _) => _miktar.Focus();
+    }
+
+    // Yapay zekanın cümleden çıkardığı bilgilerle kutuları doldurur. Kullanıcı hepsini değiştirebilir.
+    public void CumledenDoldur(CozulenIslem cozulen)
+    {
+        string not = "Yapay zeka doldurdu, kaydetmeden önce kontrol et.";
+        _tur.EditValue = cozulen.Tur;
+        _yon.EditValue = cozulen.Yon;
+        if (cozulen.Tarih > DateTime.Today)
+            not += " Tarih gelecekte olduğu için bugün seçildi.";
+        else
+            _tarih.DateTime = cozulen.Tarih ?? DateTime.Today;
+
+        // Listede olmayan sembol yalnızca hisse ve kriptoda yazılabilir, orada da fiyat kaynağından kontrol edilir.
+        VarlikSecenegi? secenek = _varlik.Properties.Items.OfType<VarlikSecenegi>().FirstOrDefault(s => s.Sembol == cozulen.Sembol);
+        if (secenek is not null)
+            _varlik.EditValue = secenek;
+        else if (VarlikKatalogu.SembolYazilabilir(cozulen.Tur))
+            _varlik.EditValue = cozulen.Sembol;
+        else
+            not += $" {cozulen.Sembol} listede yok, varlığı sen seç.";
+
+        _miktar.Value = cozulen.Miktar ?? 0;
+        _fiyat.Value = cozulen.BirimFiyat ?? 0;
+
+        // Toplam tutar ve miktar söylendiyse birim fiyatı biz hesaplarız.
+        if (cozulen is { BirimFiyat: null, ToplamTutar: > 0, Miktar: > 0 })
+            _fiyat.Value = decimal.Round(cozulen.ToplamTutar.Value / cozulen.Miktar.Value, 8);
+
+        NotGoster(not);
+        Shown += async (_, _) => await CumleyiTamamlaAsync(cozulen);
+    }
+
+    // Fiyat veya eldeki miktar bilinmeden doldurulamayan yerleri, varlık hazırlandıktan sonra doldurur.
+    private async Task CumleyiTamamlaAsync(CozulenIslem cozulen)
+    {
+        if (!await VarligiGetirAsync() || IsDisposed || _seciliVarlik is not Varlik varlik || _miktar.Value != 0)
+            return;
+
+        if (cozulen.Tumu && cozulen.Yon == IslemTuru.Satis)
+        {
+            TumunuYaz();
+        }
+        else if (cozulen.ToplamTutar is > 0 && _fiyat.Value > 0)
+        {
+            _miktar.Value = varlik.TutardanMiktar(cozulen.ToplamTutar.Value, _fiyat.Value);
+            NotGoster($"{Bicim.Tutar(cozulen.ToplamTutar.Value)} ile alınabilen miktar hesaplandı, kaydetmeden önce kontrol et.");
+        }
+    }
+
+    // Pencerenin üstünde bilgi notu gösterir. Not için yer yoksa pencere biraz uzatılır.
+    private void NotGoster(string not)
+    {
+        if (_not.Text.Length == 0)
+        {
+            int yukseklik = LogicalToDeviceUnits(46);
+            ((TableLayoutPanel)_not.Parent!).RowStyles[0].Height = yukseklik;
+            Height += yukseklik;
+        }
+
+        _not.Text = not;
     }
 
     // Varlığı seçer ve değiştirilmesini engeller.
@@ -205,15 +268,22 @@ public class IslemPenceresi : XtraForm
         _miktar.EditValueChanged += (_, _) => TutariYaz();
         _miktar.ButtonClick += (_, e) =>
         {
-            if (e.Button != _tumu || _seciliVarlik is null)
-                return;
-
-            _tumuMiktari = EldekiMiktar(_seciliVarlik);
-            _miktar.Value = _tumuMiktari.Value;
+            if (e.Button == _tumu)
+                TumunuYaz();
         };
         _fiyat.EditValueChanged += (_, _) => TutariYaz();
         _kaydet.Click += async (_, _) => await KaydetAsync();
         _vazgec.Click += (_, _) => Close();
+    }
+
+    // Eldekinin hepsini miktar kutusuna yazar.
+    private void TumunuYaz()
+    {
+        if (_seciliVarlik is null)
+            return;
+
+        _tumuMiktari = EldekiMiktar(_seciliVarlik);
+        _miktar.Value = _tumuMiktari.Value;
     }
 
     // Seçilen türün varlıklarını listeler. Hisse ve kriptoda sembol yazmaya da izin verir.
@@ -459,6 +529,14 @@ public class IslemPenceresi : XtraForm
         var icerik = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(24, 20, 24, 16) };
         icerik.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
         icerik.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+
+        // Not satırı kapalı başlar, yalnızca gerektiğinde açılır.
+        icerik.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
+        _not.Dock = DockStyle.Fill;
+        _not.Margin = Padding.Empty;
+        _not.AutoEllipsis = false;
+        icerik.Controls.Add(_not, 0, 0);
+        icerik.SetColumnSpan(_not, 2);
 
         SatirEkle(icerik, "Tür", _tur, 48);
         SatirEkle(icerik, "Varlık", _varlik, 48);

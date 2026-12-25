@@ -63,6 +63,17 @@ public abstract class Varlik
                 : $"{Ad} için virgülden sonra en fazla {OndalikBasamak} basamak girilebilir.");
     }
 
+    // Bir tutarla verilen fiyattan en fazla kaç birim alınabileceğini hesaplar.
+    // Sonuç varlığın kuralına göre aşağı yuvarlanır, örneğin hissede tam sayıya.
+    public decimal TutardanMiktar(decimal tutar, decimal birimFiyat)
+    {
+        if (birimFiyat <= 0)
+            throw new ArgumentException("Birim fiyat sıfırdan büyük olmalı.");
+
+        decimal kat = (decimal)Math.Pow(10, OndalikBasamak);
+        return Math.Floor(tutar / birimFiyat * kat) / kat;
+    }
+
     // Verilen miktarın son fiyata göre TL değerini hesaplar. Fiyat yoksa null döner.
     public decimal? DegerHesapla(decimal miktar) => miktar * SonFiyat;
 }

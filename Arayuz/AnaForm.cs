@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using PortfoyTakip.Portfoyler;
 using PortfoyTakip.Varliklar;
 using PortfoyTakip.Veri;
+using PortfoyTakip.YapayZeka;
 
 namespace PortfoyTakip.Arayuz;
 
@@ -17,6 +18,9 @@ public class AnaForm : XtraForm
 
     // Veritabanı ve fiyat işlemleri.
     private readonly PortfoyServisi _servis = new();
+
+    // Cümleleri çözen yapay zeka servisi.
+    private readonly IYapayZekaServisi _yapayZeka = new GeminiServisi();
 
     // Veritabanı işlerinin aynı anda değil, sırayla yapılmasını sağlar.
     private readonly SemaphoreSlim _sira = new(1, 1);
@@ -126,6 +130,12 @@ public class AnaForm : XtraForm
             sayfa.SilmeIstendi += async islem => await IslemSilAsync(islem);
             _sayfa = sayfa;
         }
+        else if (_sayfaAdi == YanMenu.YapayZeka)
+        {
+            var sayfa = new YapayZekaSayfasi();
+            sayfa.CumleGonderildi += async cumle => await CumledenIslemEkleAsync(sayfa, cumle);
+            _sayfa = sayfa;
+        }
         else if (_sayfaAdi == YanMenu.Portfoyum)
         {
             var sayfa = new PortfoySayfasi();
@@ -215,6 +225,64 @@ public class AnaForm : XtraForm
             pencere.VarlikHazirla(hazirVarlik, hazirTur);
         if (pencere.ShowDialog(this) == DialogResult.OK)
             await FiyatlariGuncelleAsync(kullaniciIstedi: false);
+    }
+
+    // Cümleyi yapay zekaya çözdürür ve bulunan her işlem için dolu işlem penceresini açar.
+    // Yapay zeka kayıt yapamaz, her işlemi kullanıcı onaylar.
+    private async Task CumledenIslemEkleAsync(YapayZekaSayfasi sayfa, string cumle)
+    {
+        if (!_yuklendi || _seciliPortfoy is null)
+        {
+            sayfa.SonucGoster(_yuklendi ? "Önce Portföyüm sayfasından bir portföy ekle." : BaglantiYok, hata: true, kutuyuBosalt: false);
+            return;
+        }
+
+        sayfa.Mesgul("Cümle çözülüyor...");
+        CumleSonucu sonuc;
+        try
+        {
+            sonuc = await _yapayZeka.CumleyiCozAsync(cumle);
+        }
+        catch (Exception hata) when (hata is YapayZekaException or InvalidOperationException)
+        {
+            if (!sayfa.IsDisposed)
+                sayfa.SonucGoster(hata.Message, hata: true, kutuyuBosalt: false);
+            return;
+        }
+
+        // Beklerken başka sayfaya geçildiyse pencere açılmaz.
+        if (sayfa.IsDisposed)
+            return;
+
+        int kaydedilen = 0;
+        foreach (CozulenIslem cozulen in sonuc.Islemler)
+        {
+            using var pencere = new IslemPenceresi(_seciliPortfoy!, _servis,
+                (varlik, bilgi) => DeneAsync(() => _servis.IslemEkleAsync(_seciliPortfoy!, varlik, bilgi)));
+            pencere.CumledenDoldur(cozulen);
+            if (pencere.ShowDialog(this) == DialogResult.OK)
+                kaydedilen++;
+        }
+
+        sayfa.SonucGoster(CumleSonucMetni(sonuc, kaydedilen), hata: false, kutuyuBosalt: kaydedilen > 0);
+        if (kaydedilen > 0)
+            await FiyatlariGuncelleAsync(kullaniciIstedi: false);
+    }
+
+    // Cümleden sonra sayfada görünecek yazıyı hazırlar.
+    private string CumleSonucMetni(CumleSonucu sonuc, int kaydedilen)
+    {
+        if (sonuc.Islemler.Count == 0)
+            return sonuc.Aciklama.Length > 0 ? sonuc.Aciklama : "Cümlede bir alış veya satış bulunamadı.";
+
+        // Bazı işlemler kaydedilmediyse bu da açıkça yazılır.
+        int toplam = sonuc.Islemler.Count;
+        string metin = kaydedilen == 0
+            ? "İşlem kaydedilmedi."
+            : kaydedilen == toplam
+                ? $"{kaydedilen} işlem \"{_seciliPortfoy!.Ad}\" portföyüne kaydedildi."
+                : $"{toplam} işlemden {kaydedilen} tanesi \"{_seciliPortfoy!.Ad}\" portföyüne kaydedildi, {toplam - kaydedilen} tanesi kaydedilmedi.";
+        return sonuc.Aciklama.Length > 0 ? $"{metin} {sonuc.Aciklama}" : metin;
     }
 
     // Seçilen işlemi aynı pencerede düzenler.
