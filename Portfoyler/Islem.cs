@@ -57,6 +57,15 @@ public class Islem
     // İşlemin yapıldığı zaman.
     public DateTime Tarih { get; private set; }
 
+    // Düzenlenen işlemin yeni bilgilerini alır. Bilgiler Portfoy.IslemGuncelle içinde kontrol edilmiştir.
+    internal void BilgileriAl(Islem yeni)
+    {
+        Tur = yeni.Tur;
+        Miktar = yeni.Miktar;
+        BirimFiyat = yeni.BirimFiyat;
+        Tarih = yeni.Tarih;
+    }
+
     // İşlemin toplam TL tutarı. Hesaplandığı için veritabanında saklanmaz.
     public decimal Tutar => Miktar * BirimFiyat;
 }

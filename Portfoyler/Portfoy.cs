@@ -41,6 +41,19 @@ public class Portfoy
         return islem;
     }
 
+    // Kayıtlı işlemi değiştirir. Varlık aynı kalır, değişiklik başka bir satışı bozuyorsa izin vermez.
+    public void IslemGuncelle(Islem islem, IslemTuru tur, decimal miktar, decimal birimFiyat, DateTime tarih)
+    {
+        if (!_islemler.Contains(islem))
+            throw new ArgumentException("İşlem bu portföyde bulunamadı.");
+
+        // Yeni bilgiler önce ayrı bir işlemde denenir, hata varsa eski işlem bozulmaz.
+        var yeni = new Islem(this, islem.Varlik, tur, miktar, birimFiyat, tarih);
+        _ = new Pozisyon(islem.Varlik, IslemleriBul(islem.Varlik).Where(i => i != islem).Append(yeni));
+
+        islem.BilgileriAl(yeni);
+    }
+
     // İşlemi siler. Sonraki bir satış bu işleme dayanıyorsa silmeye izin vermez.
     public void IslemSil(Islem islem)
     {

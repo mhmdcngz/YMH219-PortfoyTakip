@@ -17,10 +17,13 @@ public sealed class PortfoyServisi : IDisposable
     // Yüklenmiş portföyler, ada göre sıralı.
     public List<Portfoy> Portfoyler { get; private set; } = [];
 
-    // Tablolar yoksa oluşturur, sonra portföyleri işlemleriyle birlikte yükler.
+    // Tablolar yoksa oluşturur, sonra varlıkları ve portföyleri işlemleriyle birlikte yükler.
     public async Task YukleAsync()
     {
+        // Yarım kalmış bir kayıttan bellekte değişiklik kaldıysa unutulur.
+        _context.ChangeTracker.Clear();
         await _context.Database.MigrateAsync();
+        await _context.Varliklar.LoadAsync();
         Portfoyler = await _context.Portfoyler
             .Include(p => p.Islemler).ThenInclude(i => i.Varlik)
             .OrderBy(p => p.Ad)
@@ -61,6 +64,59 @@ public sealed class PortfoyServisi : IDisposable
         _context.Entry(portfoy).State = EntityState.Detached;
         Portfoyler.Remove(portfoy);
     }
+
+    // Bir türün seçilebilen varlıkları: hazır liste ve daha önce eklenmiş olanlar.
+    public List<VarlikSecenegi> SecenekleriGetir(string tur) =>
+        VarlikKatalogu.Hepsi
+            .Concat(_context.Varliklar.Local.Select(v => new VarlikSecenegi(v.Tur, v.Sembol, v.Ad)))
+            .Where(s => s.Tur == tur)
+            .DistinctBy(s => s.Sembol)
+            .ToList();
+
+    // Seçilen varlığı güncel fiyatıyla hazırlar. Listede olmayan sembolün gerçekten var olduğunu kontrol eder.
+    public async Task<Varlik> VarlikHazirlaAsync(VarlikSecenegi secenek)
+    {
+        Varlik varlik = KayitliVarlik(secenek.Tur, secenek.Sembol) ?? secenek.Olustur();
+        List<string> hatalar = await _guncelleyici.GuncelleAsync([varlik]);
+
+        // Hazır listedeki varlık internet yokken de eklenebilir, fiyatı elle girilir.
+        bool biliniyor = SecenekleriGetir(secenek.Tur).Any(s => s.Sembol == secenek.Sembol);
+        if (hatalar.Count > 0 && !biliniyor)
+            throw new InvalidOperationException($"Sembolü kontrol et. {hatalar[0]}");
+
+        return varlik;
+    }
+
+    // Portföye yeni işlem ekler. Varlık ilk kez kullanılıyorsa o da kaydedilir.
+    public async Task IslemEkleAsync(Portfoy portfoy, Varlik varlik, IslemBilgisi bilgi)
+    {
+        varlik = KayitliVarlik(varlik.Tur, varlik.Sembol) ?? varlik;
+        portfoy.IslemEkle(varlik, bilgi.Tur, bilgi.Miktar, bilgi.BirimFiyat, bilgi.Tarih);
+        await _context.SaveChangesAsync();
+    }
+
+    // Kayıtlı işlemi yeni bilgilerle değiştirir.
+    public async Task IslemGuncelleAsync(Portfoy portfoy, int islemId, IslemBilgisi bilgi)
+    {
+        portfoy.IslemGuncelle(IslemBul(portfoy, islemId), bilgi.Tur, bilgi.Miktar, bilgi.BirimFiyat, bilgi.Tarih);
+        await _context.SaveChangesAsync();
+    }
+
+    // İşlemi siler.
+    public async Task IslemSilAsync(Portfoy portfoy, int islemId)
+    {
+        portfoy.IslemSil(IslemBul(portfoy, islemId));
+        await _context.SaveChangesAsync();
+    }
+
+    // Numarası verilen işlemi portföyde bulur.
+    private static Islem IslemBul(Portfoy portfoy, int islemId) =>
+        portfoy.Islemler.FirstOrDefault(i => i.Id == islemId)
+        ?? throw new InvalidOperationException("İşlem bulunamadı, silinmiş olabilir.");
+
+    // Daha önce kaydedilmiş varlığı bulur, yoksa null döner.
+    private Varlik? KayitliVarlik(string tur, string sembol) =>
+        _context.Varliklar.Local.FirstOrDefault(v => v.Tur == tur && v.Sembol == sembol);
 
     // Portföydeki varlıkların fiyatlarını günceller, kaydeder ve hata mesajlarını döndürür.
     public async Task<List<string>> FiyatlariGuncelleAsync(Portfoy portfoy)
