@@ -34,4 +34,25 @@ public static class Kontroller
         dugme.Appearance.Options.UseBorderColor = true;
         return dugme;
     }
+
+    // Tabloyu başlığı ve sağ üstteki bilgi yazısıyla bir karta yerleştirir.
+    public static Kart TabloKarti(string baslikMetni, Label bilgi, Control tablo)
+    {
+        Label baslik = Yazi(baslikMetni, 13, Tema.Secili.Yazi, kalin: true);
+        baslik.Dock = DockStyle.Left;
+        baslik.Width = 200;
+        bilgi.Dock = DockStyle.Right;
+        bilgi.Width = 220;
+        bilgi.TextAlign = ContentAlignment.MiddleRight;
+
+        var ust = new Panel { Dock = DockStyle.Top, Height = 36, BackColor = Color.Transparent };
+        ust.Controls.Add(baslik);
+        ust.Controls.Add(bilgi);
+
+        // Ortayı dolduran tablo önce eklenir.
+        var kart = new Kart { Padding = new Padding(12, 10, 12, 12) };
+        kart.Controls.Add(tablo);
+        kart.Controls.Add(ust);
+        return kart;
+    }
 }

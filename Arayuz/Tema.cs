@@ -13,7 +13,7 @@ public class Tema
         Zemin = Renk("#F3F5F9"), Kart = Renk("#FFFFFF"), Menu = Renk("#111A2E"),
         Yazi = Renk("#151B2B"), SolukYazi = Renk("#4B5563"), Cizgi = Renk("#E1E5EE"),
         Kar = Renk("#0B7A4B"), KarZemini = Renk("#DDF4E8"),
-        Zarar = Renk("#C02634"), ZararZemini = Renk("#FCE4E7")
+        SeciliSatir = Renk("#EAF0FF"), Zarar = Renk("#C02634"), ZararZemini = Renk("#FCE4E7")
     };
 
     // Koyu tema.
@@ -23,7 +23,7 @@ public class Tema
         Zemin = Renk("#0F1420"), Kart = Renk("#1A2130"), Menu = Renk("#0A0E17"),
         Yazi = Renk("#EEF1F7"), SolukYazi = Renk("#B4BFD3"), Cizgi = Renk("#2C364C"),
         Kar = Renk("#3DDC97"), KarZemini = Renk("#17382F"),
-        Zarar = Renk("#FF8D96"), ZararZemini = Renk("#40232D")
+        SeciliSatir = Renk("#24304A"), Zarar = Renk("#FF8D96"), ZararZemini = Renk("#40232D")
     };
 
     // Seçimin saklandığı dosya, kullanıcının kendi klasöründedir.
@@ -56,6 +56,9 @@ public class Tema
 
     // Ayırıcı çizgiler ve kenarlıklar.
     public Color Cizgi { get; private init; }
+
+    // Tabloda seçili satırın arka planı.
+    public Color SeciliSatir { get; private init; }
 
     // Kâr yazısı.
     public Color Kar { get; private init; }

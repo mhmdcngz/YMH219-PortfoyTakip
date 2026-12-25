@@ -1,6 +1,8 @@
 using DevExpress.XtraEditors;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using PortfoyTakip.Portfoyler;
+using PortfoyTakip.Varliklar;
 using PortfoyTakip.Veri;
 
 namespace PortfoyTakip.Arayuz;
@@ -10,7 +12,7 @@ public class AnaForm : XtraForm
 {
     // Portföy yokken ve portföy boşken tabloda görünen yazılar.
     private const string PortfoyYok = "Henüz portföy yok. \"Yeni Portföy\" düğmesiyle başlayabilirsin.";
-    private const string IslemYok = "Bu portföyde henüz varlık yok.";
+    private const string IslemYok = "Bu portföyde henüz işlem yok. \"İşlem Ekle\" düğmesiyle ilk alışını girebilirsin.";
     private const string BaglantiYok = "Veritabanına bağlanılamadı. Docker Desktop'ın ve SQL Server'ın çalıştığını kontrol edip \"Fiyatları Güncelle\" düğmesine bas.";
 
     // Veritabanı ve fiyat işlemleri.
@@ -116,13 +118,23 @@ public class AnaForm : XtraForm
     private void SayfayiKur()
     {
         _sayfa?.Dispose();
-        if (_sayfaAdi == YanMenu.Portfoyum)
+        if (_sayfaAdi == YanMenu.Islemler)
+        {
+            var sayfa = new IslemlerSayfasi();
+            sayfa.IslemEkleIstendi += async () => await IslemEkleAsync();
+            sayfa.DuzenlemeIstendi += IslemDuzenle;
+            sayfa.SilmeIstendi += async islem => await IslemSilAsync(islem);
+            _sayfa = sayfa;
+        }
+        else if (_sayfaAdi == YanMenu.Portfoyum)
         {
             var sayfa = new PortfoySayfasi();
             sayfa.PortfoySecildi += async portfoy => await PortfoySecAsync(portfoy);
             sayfa.YeniPortfoyIstendi += async () => await PortfoyEkleAsync();
             sayfa.PortfoySilIstendi += async () => await PortfoySilAsync();
             sayfa.GuncellemeIstendi += async () => await FiyatlariGuncelleAsync(kullaniciIstedi: true);
+            sayfa.VarlikIslemiIstendi += async (varlik, tur) => await IslemEkleAsync(varlik, tur);
+            sayfa.IslemEkleIstendi += async () => await IslemEkleAsync();
             _sayfa = sayfa;
         }
         else
@@ -139,13 +151,20 @@ public class AnaForm : XtraForm
     // Açık sayfadaki bilgileri yeniler.
     private void SayfayiYenile()
     {
-        if (_sayfa is not PortfoySayfasi sayfa)
-            return;
-
+        // Veritabanına ulaşılamıyorsa kaydedilip kaydedilmediği belli olmayan bilgiler gösterilmez.
+        Portfoy? portfoy = _yuklendi ? _seciliPortfoy : null;
         string bosYazi = !_yuklendi ? (_guncelleniyor ? "Yükleniyor..." : BaglantiYok)
-            : _seciliPortfoy is null ? PortfoyYok : IslemYok;
-        sayfa.Goster(_servis.Portfoyler, _seciliPortfoy, bosYazi);
-        sayfa.DurumGoster(_durum, _guncelleniyor);
+            : portfoy is null ? PortfoyYok : IslemYok;
+
+        if (_sayfa is PortfoySayfasi portfoySayfasi)
+        {
+            portfoySayfasi.Goster(_yuklendi ? _servis.Portfoyler : [], portfoy, bosYazi);
+            portfoySayfasi.DurumGoster(_durum, _guncelleniyor);
+        }
+        else if (_sayfa is IslemlerSayfasi islemlerSayfasi)
+        {
+            islemlerSayfasi.Goster(portfoy, bosYazi);
+        }
     }
 
     // Seçilen portföyü gösterir ve fiyatlarını günceller.
@@ -183,6 +202,41 @@ public class AnaForm : XtraForm
         });
     }
 
+    // İşlem penceresini açıp yeni işlem ekler, sonra fiyatları günceller.
+    // Tablodaki Al veya Sat düğmesinden gelindiyse varlık ve işlem türü hazır gelir.
+    private async Task IslemEkleAsync(Varlik? hazirVarlik = null, IslemTuru hazirTur = IslemTuru.Alis)
+    {
+        if (_seciliPortfoy is null)
+            return;
+
+        using var pencere = new IslemPenceresi(_seciliPortfoy, _servis,
+            (varlik, bilgi) => DeneAsync(() => _servis.IslemEkleAsync(_seciliPortfoy!, varlik, bilgi)));
+        if (hazirVarlik is not null)
+            pencere.VarlikHazirla(hazirVarlik, hazirTur);
+        if (pencere.ShowDialog(this) == DialogResult.OK)
+            await FiyatlariGuncelleAsync(kullaniciIstedi: false);
+    }
+
+    // Seçilen işlemi aynı pencerede düzenler.
+    private void IslemDuzenle(Islem islem)
+    {
+        if (_seciliPortfoy is null)
+            return;
+
+        using var pencere = new IslemPenceresi(_seciliPortfoy, _servis,
+            (_, bilgi) => DeneAsync(() => _servis.IslemGuncelleAsync(_seciliPortfoy!, islem.Id, bilgi)), islem);
+        pencere.ShowDialog(this);
+    }
+
+    // Onay alıp işlemi siler.
+    private async Task IslemSilAsync(Islem islem)
+    {
+        string tur = islem.Tur == IslemTuru.Alis ? "alış" : "satış";
+        string soru = $"{islem.Tarih:dd.MM.yyyy} tarihli {Bicim.Miktar(islem.Miktar, islem.Varlik.Birim)} {islem.Varlik.Ad} {tur} işlemi silinsin mi?";
+        if (XtraMessageBox.Show(this, soru, "İşlemi Sil", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+            await CalistirAsync(() => _servis.IslemSilAsync(_seciliPortfoy!, islem.Id));
+    }
+
     // Fiyatları günceller. Kendiliğinden çalışırken hata penceresi açmaz, durumu ekrana yazar.
     private async Task FiyatlariGuncelleAsync(bool kullaniciIstedi)
     {
@@ -211,18 +265,27 @@ public class AnaForm : XtraForm
         SayfayiYenile();
     }
 
-    // Bir işi sırası gelince yapar, hataları yakalar ve sayfayı yeniler.
+    // Bir işi yapar, hata olursa istenirse hata penceresini açar.
     private async Task CalistirAsync(Func<Task> islem, bool hatayiGoster = true)
     {
+        string? hata = await DeneAsync(islem);
+        if (hata is not null && hatayiGoster)
+            HataGoster(hata);
+    }
+
+    // Bir işi sırası gelince yapar ve sayfayı yeniler. Sorun varsa hata mesajı, yoksa null döner.
+    private async Task<string?> DeneAsync(Func<Task> islem)
+    {
+        string? mesaj = null;
         await _sira.WaitAsync();
         try
         {
-            // Açılışta veritabanına ulaşılamadıysa her işten önce yeniden denenir.
+            // Veritabanına daha önce ulaşılamadıysa veriler her işten önce yeniden yüklenir.
             if (!_yuklendi)
             {
                 await _servis.YukleAsync();
                 _yuklendi = true;
-                _seciliPortfoy = _servis.Portfoyler.FirstOrDefault();
+                _seciliPortfoy = _servis.Portfoyler.FirstOrDefault(p => p.Id == _seciliPortfoy?.Id) ?? _servis.Portfoyler.FirstOrDefault();
             }
 
             await islem();
@@ -233,8 +296,10 @@ public class AnaForm : XtraForm
         }
         catch (Exception hata)
         {
-            if (hatayiGoster)
-                HataGoster(HataMesaji(hata));
+            // Veritabanı hatasında kaydın durumu bilinmez, sonraki işte her şey yeniden yüklenir.
+            if (VeritabaniHatasi(hata))
+                _yuklendi = false;
+            mesaj = HataMesaji(hata);
         }
         finally
         {
@@ -243,17 +308,18 @@ public class AnaForm : XtraForm
 
         if (!IsDisposed)
             SayfayiYenile();
+        return mesaj;
     }
+
+    // Hatanın veritabanından gelip gelmediğini bulur. Asıl hata başka bir hatanın içinde olabilir.
+    private static bool VeritabaniHatasi(Exception? hata) =>
+        hata is not null && (hata is SqlException or DbUpdateException || VeritabaniHatasi(hata.InnerException));
 
     // Hatayı kullanıcının anlayacağı bir cümleye çevirir.
     private static string HataMesaji(Exception hata)
     {
-        // Veritabanı hatası başka bir hatanın içinde gelebilir.
-        for (Exception? ic = hata; ic is not null; ic = ic.InnerException)
-        {
-            if (ic is SqlException)
-                return "Veritabanına ulaşılamadı. Docker Desktop'ın ve SQL Server'ın çalıştığını kontrol edip yeniden dene.";
-        }
+        if (VeritabaniHatasi(hata))
+            return "Veritabanına ulaşılamadı. Docker Desktop'ın ve SQL Server'ın çalıştığını kontrol edip yeniden dene.";
 
         return hata is ArgumentException or InvalidOperationException
             ? hata.Message

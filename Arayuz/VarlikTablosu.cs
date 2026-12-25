@@ -1,220 +1,170 @@
 using System.Drawing.Drawing2D;
-using DevExpress.Data;
 using DevExpress.Utils;
-using DevExpress.XtraEditors.Controls;
-using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Columns;
-using DevExpress.XtraGrid.Views.Base;
-using DevExpress.XtraGrid.Views.Grid;
+using DevExpress.XtraGrid.Views.Grid.ViewInfo;
 using PortfoyTakip.Portfoyler;
+using PortfoyTakip.Varliklar;
 
 namespace PortfoyTakip.Arayuz;
 
-// Eldeki varlıkları gösteren DevExpress tablosu. Hücreleri kendi tasarımımızla çizer.
-public class VarlikTablosu : GridControl
+// Eldeki varlıkları miktar, maliyet ve kârlarıyla gösteren tablo.
+// Her satırda o varlığı almak ve satmak için iki düğme bulunur.
+public class VarlikTablosu : TemelTablo<Pozisyon>
 {
-    // Sütunların bağlandığı alan adları.
-    private const string AdAlani = "Varlik.Ad", FiyatAlani = "Varlik.SonFiyat";
+    // Varlığın içindeki alanlara bağlanan sütunlar.
+    private const string AdAlani = "Varlik.Ad", FiyatAlani = "Varlik.SonFiyat", DugmeAlani = "Dugmeler";
 
-    // Yazıların hücre içindeki yerleşimi.
-    private const TextFormatFlags Sola = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-    private const TextFormatFlags Saga = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-    private const TextFormatFlags Ortaya = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
+    // Farenin üstünde olduğu ve basılı tuttuğu düğme. Hiçbiri değilse null olur.
+    private Dugme? _uzerindeki;
+    private Dugme? _basili;
 
-    // Tabloda kullanılan yazı tipleri.
-    private readonly Font _normal = new("Segoe UI", 10.5f);
-    private readonly Font _kalin = new("Segoe UI Semibold", 11);
-    private readonly Font _kucuk = new("Segoe UI", 10);
-    private readonly Font _etiket = new("Segoe UI Semibold", 10);
+    // Bir satırdaki Al veya Sat düğmesine basıldığında haber verir.
+    public event Action<Varlik, IslemTuru>? IslemIstendi;
 
-    // Tablonun satır ve sütunlarını yöneten görünüm.
-    private readonly GridView _gorunum;
-
-    // Tablo boşken gösterilecek yazı.
-    private string _bosYazi = "";
+    // Bir düğme, varlığı ve yaptığı işlemle tanınır.
+    private record Dugme(Varlik Varlik, IslemTuru Tur);
 
     // Tabloyu sütunlarıyla oluşturur.
-    public VarlikTablosu()
+    public VarlikTablosu() : base(satirSecilir: false)
     {
-        Dock = DockStyle.Fill;
-        _gorunum = new GridView(this);
-        MainView = _gorunum;
+        SutunEkle(AdAlani, "Varlık", 176);
+        SutunEkle(nameof(Pozisyon.Miktar), "Miktar", 89);
+        SutunEkle(nameof(Pozisyon.OrtalamaMaliyet), "Ort. maliyet", 101);
+        SutunEkle(FiyatAlani, "Son fiyat", 101);
+        SutunEkle(nameof(Pozisyon.GuncelDeger), "Değer", 82);
+        SutunEkle(nameof(Pozisyon.GuncelKar), "Kâr/Zarar", 92);
 
-        // Tablo yalnızca okunur, çizgiler ve gruplama alanı gizlenir.
-        _gorunum.BorderStyle = BorderStyles.NoBorder;
-        _gorunum.OptionsBehavior.Editable = false;
-        _gorunum.OptionsBehavior.AutoPopulateColumns = false;
-        _gorunum.OptionsMenu.EnableColumnMenu = false;
-        _gorunum.OptionsCustomization.AllowFilter = false;
-        _gorunum.OptionsView.ShowGroupPanel = false;
-        _gorunum.OptionsView.ShowIndicator = false;
-        _gorunum.OptionsView.ShowVerticalLines = DefaultBoolean.False;
-        _gorunum.OptionsView.ShowHorizontalLines = DefaultBoolean.False;
-        _gorunum.FocusRectStyle = DrawFocusRectStyle.None;
-        _gorunum.OptionsSelection.EnableAppearanceFocusedRow = false;
-        _gorunum.OptionsSelection.EnableAppearanceFocusedCell = false;
-        _gorunum.Appearance.Row.BackColor = Tema.Secili.Kart;
-        _gorunum.Appearance.Row.Options.UseBackColor = true;
-        _gorunum.RowHeight = 64;
-        _gorunum.ColumnPanelRowHeight = 36;
-        _gorunum.Appearance.Empty.BackColor = Tema.Secili.Kart;
-        _gorunum.Appearance.Empty.Options.UseBackColor = true;
+        // Düğme sütunu bir alana bağlı değildir, sıralanamaz ve genişliği değişmez.
+        GridColumn dugmeler = SutunEkle(DugmeAlani, "", 88);
+        dugmeler.OptionsColumn.AllowSort = DefaultBoolean.False;
+        dugmeler.OptionsColumn.FixedWidth = true;
 
-        SutunEkle(AdAlani, "Varlık", 196);
-        SutunEkle(nameof(Pozisyon.Miktar), "Miktar", 105);
-        SutunEkle(nameof(Pozisyon.OrtalamaMaliyet), "Ort. maliyet", 114);
-        SutunEkle(FiyatAlani, "Son fiyat", 114);
-        SutunEkle(nameof(Pozisyon.GuncelDeger), "Değer", 104);
-        SutunEkle(nameof(Pozisyon.GuncelKar), "Kâr/Zarar", 108);
-
-        _gorunum.CustomDrawColumnHeader += BaslikCiz;
-        _gorunum.CustomDrawCell += HucreCiz;
-        _gorunum.CustomDrawEmptyForeground += BosYaziCiz;
+        Gorunum.MouseMove += (_, e) => UzerindekiniDegistir(DugmeBul(e.Location));
+        Gorunum.MouseDown += (_, e) => _basili = e.Button == MouseButtons.Left ? DugmeBul(e.Location) : null;
+        Gorunum.MouseUp += (_, e) => DugmeBirakildi(e.Location);
+        MouseLeave += (_, _) => UzerindekiniDegistir(null);
     }
 
-    // Tablodaki varlıkları değiştirir. Liste boşsa verilen yazı görünür.
-    public void Goster(IReadOnlyList<Pozisyon> pozisyonlar, string bosYazi)
-    {
-        _bosYazi = bosYazi;
-        DataSource = pozisyonlar;
-        _gorunum.RefreshData();
-    }
-
-    // Tabloya bir sütun ekler.
-    private void SutunEkle(string alan, string baslik, int genislik)
-    {
-        GridColumn sutun = _gorunum.Columns.AddField(alan);
-        sutun.Caption = baslik;
-        sutun.Width = genislik;
-        sutun.VisibleIndex = _gorunum.Columns.Count - 1;
-    }
-
-    // Sütun başlığını sade biçimde çizer. Sıralanan sütunda ok görünür.
-    private void BaslikCiz(object sender, ColumnHeaderCustomDrawEventArgs e)
-    {
-        using var zemin = new SolidBrush(Tema.Secili.Kart);
-        e.Graphics.FillRectangle(zemin, e.Bounds);
-        if (e.Column is not null)
-        {
-            string ok = e.Column.SortOrder switch
-            {
-                ColumnSortOrder.Ascending => " ↑",
-                ColumnSortOrder.Descending => " ↓",
-                _ => ""
-            };
-            TextRenderer.DrawText(e.Graphics, e.Column.Caption + ok, _kucuk, IcAlan(e.Bounds), Tema.Secili.SolukYazi,
-                e.Column.FieldName == AdAlani ? Sola : Saga);
-        }
-
-        e.Handled = true;
-    }
+    // Yalnızca varlık adı sola yaslıdır.
+    protected override bool SolaYasli(string alan) => alan == AdAlani;
 
     // Hücreyi sütununa göre çizer.
-    private void HucreCiz(object sender, RowCellCustomDrawEventArgs e)
+    protected override void HucreCiz(Graphics cizim, string alan, Rectangle hucre, Pozisyon pozisyon)
     {
-        if (_gorunum.GetRow(e.RowHandle) is not Pozisyon pozisyon)
-            return;
-
-        // Zemin ve satırları ayıran ince çizgi.
-        using (var zemin = new SolidBrush(Tema.Secili.Kart))
-            e.Graphics.FillRectangle(zemin, e.Bounds);
-        using (var kalem = new Pen(Tema.Secili.Cizgi))
-            e.Graphics.DrawLine(kalem, e.Bounds.Left, e.Bounds.Top, e.Bounds.Right, e.Bounds.Top);
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-
-        switch (e.Column.FieldName)
+        switch (alan)
         {
             case AdAlani:
-                VarlikCiz(e.Graphics, e.Bounds, pozisyon);
+                VarlikCiz(cizim, hucre, pozisyon.Varlik);
                 break;
             case nameof(Pozisyon.Miktar):
-                SayiCiz(e, Bicim.Miktar(pozisyon.Miktar, pozisyon.Varlik.Birim), _normal);
+                SayiCiz(cizim, hucre, Bicim.Miktar(pozisyon.Miktar, pozisyon.Varlik.Birim), Normal);
                 break;
             case nameof(Pozisyon.OrtalamaMaliyet):
-                SayiCiz(e, $"{pozisyon.OrtalamaMaliyet:N2}", _normal);
+                SayiCiz(cizim, hucre, Bicim.Fiyat(pozisyon.OrtalamaMaliyet), Normal);
                 break;
             case FiyatAlani:
-                SayiCiz(e, pozisyon.Varlik.SonFiyat is decimal fiyat ? $"{fiyat:N2}" : "-", _normal);
+                SayiCiz(cizim, hucre, pozisyon.Varlik.SonFiyat is decimal fiyat ? Bicim.Fiyat(fiyat) : "-", Normal);
                 break;
             case nameof(Pozisyon.GuncelDeger):
-                SayiCiz(e, pozisyon.GuncelDeger is decimal deger ? $"{deger:N2}" : "-", _kalin);
+                SayiCiz(cizim, hucre, pozisyon.GuncelDeger is decimal deger ? $"{deger:N2}" : "-", Kalin);
                 break;
             case nameof(Pozisyon.GuncelKar):
-                KarCiz(e, pozisyon);
+                KarCiz(cizim, hucre, pozisyon);
+                break;
+            case DugmeAlani:
+                DugmeCiz(cizim, hucre, pozisyon.Varlik, IslemTuru.Alis, "Al");
+                DugmeCiz(cizim, hucre, pozisyon.Varlik, IslemTuru.Satis, "Sat");
                 break;
         }
-
-        e.Handled = true;
     }
 
-    // Renkli daire içinde baş harfi, yanında varlığın adını, sembolünü ve türünü çizer.
-    private void VarlikCiz(Graphics cizim, Rectangle hucre, Pozisyon pozisyon)
+    // Düğmenin hücre içindeki yeri. Hem çizerken hem fareyi kontrol ederken kullanılır.
+    private Rectangle DugmeYeri(Rectangle hucre, IslemTuru tur)
     {
-        Color renk = Tema.TurRengi(pozisyon.Varlik.Tur);
-        int cap = LogicalToDeviceUnits(38);
-        var daire = new Rectangle(hucre.X + LogicalToDeviceUnits(8), hucre.Y + (hucre.Height - cap) / 2, cap, cap);
-        using (var firca = new SolidBrush(Color.FromArgb(Tema.Secili.Koyu ? 60 : 34, renk)))
-            cizim.FillEllipse(firca, daire);
-        TextRenderer.DrawText(cizim, pozisyon.Varlik.Ad[..1], _kalin, daire, renk, Ortaya);
+        int genislik = LogicalToDeviceUnits(38);
+        int yukseklik = LogicalToDeviceUnits(30);
+        int bosluk = LogicalToDeviceUnits(5);
+        int sol = hucre.Right - LogicalToDeviceUnits(4) - 2 * genislik - bosluk;
+        if (tur == IslemTuru.Satis)
+            sol += genislik + bosluk;
 
-        int sol = daire.Right + LogicalToDeviceUnits(6);
-        int orta = hucre.Y + hucre.Height / 2;
-        int satir = LogicalToDeviceUnits(22);
-        TextRenderer.DrawText(cizim, pozisyon.Varlik.Ad, _kalin,
-            new Rectangle(sol, orta - satir, hucre.Right - sol, satir), Tema.Secili.Yazi, Sola);
-        TextRenderer.DrawText(cizim, $"{pozisyon.Varlik.Sembol} · {pozisyon.Varlik.Tur}", _kucuk,
-            new Rectangle(sol, orta, hucre.Right - sol, satir), Tema.Secili.SolukYazi, Sola);
+        return new Rectangle(sol, hucre.Y + (hucre.Height - yukseklik) / 2, genislik, yukseklik);
     }
 
-    // Sağa yaslı sayı çizer.
-    private static void SayiCiz(RowCellCustomDrawEventArgs e, string metin, Font font) =>
-        TextRenderer.DrawText(e.Graphics, metin, font, IcAlan(e.Bounds), Tema.Secili.Yazi, Saga);
+    // Düğmeyi çizer. Kâr ve zarar renkleriyle karışmasın diye yeşil ve kırmızı kullanılmaz, fare gelince mavi olur.
+    private void DugmeCiz(Graphics cizim, Rectangle hucre, Varlik varlik, IslemTuru tur, string metin)
+    {
+        bool uzerinde = _uzerindeki == new Dugme(varlik, tur);
+        Rectangle yer = DugmeYeri(hucre, tur);
+        using GraphicsPath yol = Kart.YuvarlakKutu(yer, LogicalToDeviceUnits(7));
+        using var zemin = new SolidBrush(uzerinde ? Tema.Vurgu : Tema.Secili.Zemin);
+        using var kenar = new Pen(uzerinde ? Tema.Vurgu : Tema.Secili.Cizgi);
+        cizim.FillPath(zemin, yol);
+        cizim.DrawPath(kenar, yol);
+        TextRenderer.DrawText(cizim, metin, EtiketFontu, yer, uzerinde ? Color.White : Tema.Secili.Yazi, Ortaya);
+    }
+
+    // Verilen noktadaki düğmeyi bulur. Orada düğme yoksa null döner.
+    private Dugme? DugmeBul(Point nokta)
+    {
+        GridHitInfo yer = Gorunum.CalcHitInfo(nokta);
+        if (!yer.InRowCell || yer.Column.FieldName != DugmeAlani
+            || Gorunum.GetRow(yer.RowHandle) is not Pozisyon pozisyon
+            || (Gorunum.GetViewInfo() as GridViewInfo)?.GetGridCellInfo(yer.RowHandle, yer.Column) is not GridCellInfo hucre)
+            return null;
+
+        foreach (IslemTuru tur in new[] { IslemTuru.Alis, IslemTuru.Satis })
+        {
+            if (DugmeYeri(hucre.Bounds, tur).Contains(nokta))
+                return new Dugme(pozisyon.Varlik, tur);
+        }
+
+        return null;
+    }
+
+    // Fare başka bir düğmeye geçtiyse renkleri ve imleci yeniler.
+    private void UzerindekiniDegistir(Dugme? yeni)
+    {
+        if (_uzerindeki == yeni)
+            return;
+
+        _uzerindeki = yeni;
+        Cursor = yeni is null ? Cursors.Default : Cursors.Hand;
+        Gorunum.Invalidate();
+    }
+
+    // Fare basıldığı düğmenin üstünde bırakıldıysa işlem istenir. Başka yere kaydırmak vazgeçmektir.
+    private void DugmeBirakildi(Point nokta)
+    {
+        Dugme? basili = _basili;
+        _basili = null;
+        if (basili is null || basili != DugmeBul(nokta))
+            return;
+
+        // Tablo kendi fare olayını bitirsin diye pencere hemen sonra açılır.
+        UzerindekiniDegistir(null);
+        BeginInvoke(() => IslemIstendi?.Invoke(basili.Varlik, basili.Tur));
+    }
 
     // Kâr veya zararı, altında yüzdesinin yazdığı renkli etiketle çizer.
-    private void KarCiz(RowCellCustomDrawEventArgs e, Pozisyon pozisyon)
+    private void KarCiz(Graphics cizim, Rectangle hucre, Pozisyon pozisyon)
     {
         if (pozisyon.GuncelKar is not decimal kar || pozisyon.GuncelKarYuzdesi is not decimal yuzde)
         {
-            SayiCiz(e, "-", _normal);
+            SayiCiz(cizim, hucre, "-", Normal);
             return;
         }
 
-        Rectangle alan = IcAlan(e.Bounds);
+        Rectangle alan = IcAlan(hucre);
         int orta = alan.Y + alan.Height / 2;
         int satir = LogicalToDeviceUnits(22);
         Color renk = Tema.Secili.KarRengi(kar);
-        TextRenderer.DrawText(e.Graphics, Bicim.Isaretli(kar), _kalin,
+        TextRenderer.DrawText(cizim, Bicim.Isaretli(kar), Kalin,
             new Rectangle(alan.X, orta - satir - 1, alan.Width, satir), renk, Saga);
 
         string metin = Bicim.Yuzde(yuzde);
-        int genislik = TextRenderer.MeasureText(metin, _etiket).Width + LogicalToDeviceUnits(6);
-        var etiket = new Rectangle(alan.Right - genislik, orta + 1, genislik, satir);
-        using GraphicsPath yol = Kart.YuvarlakKutu(etiket, etiket.Height / 2f);
-        using var firca = new SolidBrush(kar < 0 ? Tema.Secili.ZararZemini : Tema.Secili.KarZemini);
-        e.Graphics.FillPath(firca, yol);
-        TextRenderer.DrawText(e.Graphics, metin, _etiket, etiket, renk, Ortaya);
-    }
-
-    // Tablo boşsa ortasına açıklama yazar.
-    private void BosYaziCiz(object sender, CustomDrawEventArgs e)
-    {
-        if (_gorunum.RowCount == 0)
-            TextRenderer.DrawText(e.Graphics, _bosYazi, _normal, e.Bounds, Tema.Secili.SolukYazi, Ortaya | TextFormatFlags.WordBreak);
-    }
-
-    // Hücrenin kenarlarında boşluk bırakır.
-    private static Rectangle IcAlan(Rectangle hucre) => Rectangle.Inflate(hucre, -6, 0);
-
-    // Tablo kapanınca yazı tiplerini de bırakır.
-    protected override void Dispose(bool disposing)
-    {
-        base.Dispose(disposing);
-        if (disposing)
-        {
-            _normal.Dispose();
-            _kalin.Dispose();
-            _kucuk.Dispose();
-            _etiket.Dispose();
-        }
+        int genislik = EtiketGenisligi(metin);
+        EtiketCiz(cizim, new Rectangle(alan.Right - genislik, orta + 1, genislik, satir), metin, renk,
+            kar < 0 ? Tema.Secili.ZararZemini : Tema.Secili.KarZemini);
     }
 }

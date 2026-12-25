@@ -6,6 +6,9 @@ public static class Bicim
     // Tutar, örneğin 1.234,50 TL.
     public static string Tutar(decimal tutar) => $"{tutar:N2} TL";
 
+    // Birim fiyat. Çok küçük fiyatlarda sıfırdan sonraki basamaklar da görünür, örneğin 0,0001675.
+    public static string Fiyat(decimal fiyat) => fiyat < 1 ? $"{fiyat:0.00######}" : $"{fiyat:N2}";
+
     // İşaretli tutar, örneğin +1.234,50.
     public static string Isaretli(decimal tutar) => $"{tutar:+#,0.00;-#,0.00;0.00}";
 

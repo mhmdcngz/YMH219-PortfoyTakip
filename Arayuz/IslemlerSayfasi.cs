@@ -1,0 +1,86 @@
+using DevExpress.XtraEditors;
+using PortfoyTakip.Portfoyler;
+
+namespace PortfoyTakip.Arayuz;
+
+// Seçili portföyün işlemlerinin listelendiği, düzenlendiği ve silindiği sayfa.
+public class IslemlerSayfasi : UserControl
+{
+    // Üstteki düğmeler.
+    private readonly SimpleButton _ekle = Kontroller.Dugme("+  İşlem Ekle", 124, onemli: true);
+    private readonly SimpleButton _duzenle = Kontroller.Dugme("Düzenle", 100);
+    private readonly SimpleButton _sil = Kontroller.Dugme("İşlemi Sil", 104);
+
+    // Portföyün adı ve işlem sayısı.
+    private readonly Label _baslik = Kontroller.Yazi("", 15, Tema.Secili.Yazi, kalin: true);
+    private readonly Label _islemSayisi = Kontroller.Yazi("", 10.5f, Tema.Secili.SolukYazi);
+
+    // İşlem tablosu.
+    private readonly IslemTablosu _tablo = new();
+
+    // Kullanıcının istekleri ana pencereye bu olaylarla iletilir.
+    public event Action? IslemEkleIstendi;
+    public event Action<Islem>? DuzenlemeIstendi;
+    public event Action<Islem>? SilmeIstendi;
+
+    // Sayfayı oluşturur ve düğmeleri olaylara bağlar.
+    public IslemlerSayfasi()
+    {
+        AutoScaleDimensions = new SizeF(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Size = new Size(1100, 700);
+        BackColor = Tema.Secili.Zemin;
+        Padding = new Padding(16, 12, 20, 20);
+
+        Kart kart = Kontroller.TabloKarti("İşlemler", _islemSayisi, _tablo);
+        Controls.Add(kart);
+        Controls.Add(UstSatirOlustur());
+
+        _ekle.Click += (_, _) => IslemEkleIstendi?.Invoke();
+        _duzenle.Click += (_, _) => SeciliIslemle(DuzenlemeIstendi);
+        _sil.Click += (_, _) => SeciliIslemle(SilmeIstendi);
+        _tablo.IslemAcildi += () => SeciliIslemle(DuzenlemeIstendi);
+        _tablo.SecimDegisti += DugmeleriAyarla;
+    }
+
+    // Portföyün işlemlerini en yenisi üstte olacak şekilde gösterir.
+    public void Goster(Portfoy? portfoy, string bosYazi)
+    {
+        List<Islem> islemler = portfoy is null ? []
+            : portfoy.Islemler.OrderByDescending(i => i.Tarih).ThenByDescending(i => i.Id).ToList();
+
+        _baslik.Text = portfoy?.Ad ?? "Portföy yok";
+        _islemSayisi.Text = islemler.Count == 0 ? "" : $"{islemler.Count} işlem · Tutarlar TL";
+        _tablo.Goster(islemler, bosYazi);
+        _ekle.Enabled = portfoy is not null;
+        DugmeleriAyarla();
+    }
+
+    // Seçili işlem yoksa düzenleme ve silme kapalıdır.
+    private void DugmeleriAyarla() => _duzenle.Enabled = _sil.Enabled = _tablo.SeciliIslem() is not null;
+
+    // Verilen isteği tabloda seçili olan işlemle iletir.
+    private void SeciliIslemle(Action<Islem>? istek)
+    {
+        if (_tablo.SeciliIslem() is Islem islem)
+            istek?.Invoke(islem);
+    }
+
+    // Portföy adı solda, düğmeler sağdadır.
+    private TableLayoutPanel UstSatirOlustur()
+    {
+        var satir = new TableLayoutPanel { Dock = DockStyle.Top, Height = 56, ColumnCount = 4, RowCount = 1 };
+        satir.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (int i = 0; i < 3; i++)
+            satir.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+        _baslik.Dock = DockStyle.Fill;
+        _baslik.Margin = new Padding(0, 0, 0, 14);
+        _ekle.Margin = Padding.Empty;
+        satir.Controls.Add(_baslik, 0, 0);
+        satir.Controls.Add(_duzenle, 1, 0);
+        satir.Controls.Add(_sil, 2, 0);
+        satir.Controls.Add(_ekle, 3, 0);
+        return satir;
+    }
+}

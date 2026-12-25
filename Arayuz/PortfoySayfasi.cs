@@ -1,6 +1,7 @@
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
 using PortfoyTakip.Portfoyler;
+using PortfoyTakip.Varliklar;
 
 namespace PortfoyTakip.Arayuz;
 
@@ -40,6 +41,8 @@ public class PortfoySayfasi : UserControl
     public event Action? YeniPortfoyIstendi;
     public event Action? PortfoySilIstendi;
     public event Action? GuncellemeIstendi;
+    public event Action? IslemEkleIstendi;
+    public event Action<Varlik, IslemTuru>? VarlikIslemiIstendi;
 
     // Sayfayı oluşturur ve düğmeleri olaylara bağlar.
     public PortfoySayfasi()
@@ -59,9 +62,8 @@ public class PortfoySayfasi : UserControl
             if (!_dolduruluyor && _portfoySecimi.SelectedItem is PortfoySecenegi secenek)
                 PortfoySecildi?.Invoke(secenek.Portfoy);
         };
-
-        // İşlem penceresi yapılınca açılacak.
-        _islemEkle.Enabled = false;
+        _islemEkle.Click += (_, _) => IslemEkleIstendi?.Invoke();
+        _tablo.IslemIstendi += (varlik, tur) => VarlikIslemiIstendi?.Invoke(varlik, tur);
     }
 
     // Seçim kutusunda portföyün adını gösterir.
@@ -80,7 +82,7 @@ public class PortfoySayfasi : UserControl
         _portfoySecimi.EditValue = secili is null ? null : new PortfoySecenegi(secili);
         _portfoySecimi.Enabled = portfoyler.Count > 0;
         _dolduruluyor = false;
-        _sil.Enabled = secili is not null;
+        _sil.Enabled = _islemEkle.Enabled = secili is not null;
 
         // Portföy yoksa toplamlar sıfır görünür.
         PortfoyOzeti? ozet = secili is null ? null : new PortfoyOzeti(secili);
@@ -124,9 +126,9 @@ public class PortfoySayfasi : UserControl
     private TableLayoutPanel IcerikOlustur()
     {
         var icerik = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 3 };
-        icerik.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
-        icerik.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
-        icerik.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
+        icerik.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 37));
+        icerik.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 37));
+        icerik.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 26));
         icerik.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
         icerik.RowStyles.Add(new RowStyle(SizeType.Absolute, 134));
         icerik.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -142,7 +144,7 @@ public class PortfoySayfasi : UserControl
         icerik.Controls.Add(_eldekilerKarti, 1, 1);
         icerik.Controls.Add(_gerceklesenKarti, 2, 1);
 
-        Kart tabloKarti = TabloKartiOlustur();
+        Kart tabloKarti = Kontroller.TabloKarti("Varlıklarım", _varlikSayisi, _tablo);
         tabloKarti.Margin = bosluk;
         icerik.Controls.Add(tabloKarti, 0, 2);
         icerik.SetColumnSpan(tabloKarti, 2);
@@ -180,25 +182,5 @@ public class PortfoySayfasi : UserControl
         satir.Controls.Add(_guncelle, 4, 0);
         satir.Controls.Add(_islemEkle, 5, 0);
         return satir;
-    }
-
-    // Tabloyu başlığı ve varlık sayısıyla bir karta yerleştirir.
-    private Kart TabloKartiOlustur()
-    {
-        Label baslik = Kontroller.Yazi("Varlıklarım", 13, Tema.Secili.Yazi, kalin: true);
-        baslik.Dock = DockStyle.Left;
-        baslik.Width = 200;
-        _varlikSayisi.Dock = DockStyle.Right;
-        _varlikSayisi.Width = 220;
-        _varlikSayisi.TextAlign = ContentAlignment.MiddleRight;
-
-        var ust = new Panel { Dock = DockStyle.Top, Height = 36, BackColor = Color.Transparent };
-        ust.Controls.Add(baslik);
-        ust.Controls.Add(_varlikSayisi);
-
-        var kart = new Kart { Padding = new Padding(12, 10, 12, 12) };
-        kart.Controls.Add(_tablo);
-        kart.Controls.Add(ust);
-        return kart;
     }
 }

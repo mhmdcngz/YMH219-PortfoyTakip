@@ -43,10 +43,10 @@ public class DagilimKarti : Kart
         gorunum.TotalLabel.BackColor = Color.Transparent;
 
         // Sütunlar: renk, tür, tutar ve yüzde.
-        _liste.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 9));
+        _liste.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 13));
         _liste.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
-        _liste.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));
-        _liste.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 26));
+        _liste.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38));
+        _liste.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 24));
 
         Label baslik = Kontroller.Yazi("Dağılım", 13, Tema.Secili.Yazi, kalin: true);
         baslik.Dock = DockStyle.Top;
