@@ -87,6 +87,10 @@ public sealed class PortfoyServisi : IDisposable
         return varlik;
     }
 
+    // Varlığın geçmiş bir gündeki fiyatını alır. Altında geçmiş fiyat olmadığı için null döner.
+    public Task<FiyatBilgisi?> GecmisFiyatGetirAsync(Varlik varlik, DateTime gun) =>
+        _guncelleyici.GecmisFiyatGetirAsync(varlik, gun);
+
     // Portföye yeni işlem ekler. Varlık ilk kez kullanılıyorsa o da kaydedilir.
     public async Task IslemEkleAsync(Portfoy portfoy, Varlik varlik, IslemBilgisi bilgi)
     {

@@ -23,6 +23,13 @@ public class FiyatGuncelleyici
         new YahooFiyatServisi()
     ]);
 
+    // Varlığın geçmiş bir gündeki fiyatını alır. Geçmiş fiyat veren kaynak yoksa null döner.
+    public async Task<FiyatBilgisi?> GecmisFiyatGetirAsync(Varlik varlik, DateTime gun)
+    {
+        IGecmisFiyatServisi? servis = _servisler.OfType<IGecmisFiyatServisi>().FirstOrDefault(s => s.Destekler(varlik));
+        return servis is null ? null : await servis.GecmisFiyatGetirAsync(varlik, gun);
+    }
+
     // Bütün varlıkları aynı anda günceller ve güncellenemeyenlerin hata mesajlarını döndürür.
     public async Task<List<string>> GuncelleAsync(IEnumerable<Varlik> varliklar)
     {

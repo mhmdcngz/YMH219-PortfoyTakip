@@ -4,7 +4,7 @@ using PortfoyTakip.Varliklar;
 namespace PortfoyTakip.Fiyatlar;
 
 // Borsa İstanbul hisselerinin fiyatını Yahoo Finance'ten alır. Resmi bir servis değildir.
-public class YahooFiyatServisi : WebFiyatServisi
+public class YahooFiyatServisi : WebFiyatServisi, IGecmisFiyatServisi
 {
     // Kaynağın adı.
     public override string Ad => "Yahoo Finance";
@@ -27,5 +27,39 @@ public class YahooFiyatServisi : WebFiyatServisi
             bilgi.GetProperty("regularMarketPrice").GetDecimal(),
             null,
             DateTimeOffset.FromUnixTimeSeconds(saniye).LocalDateTime);
+    }
+
+    // O günün kapanışını alır. Uzun tatiller için önceki 15 gün de istenir, içinden en son iş günü seçilir.
+    public Task<FiyatBilgisi> GecmisFiyatGetirAsync(Varlik varlik, DateTime gun)
+    {
+        long baslangic = new DateTimeOffset(gun.Date.AddDays(-15)).ToUnixTimeSeconds();
+        long bitis = new DateTimeOffset(gun.Date.AddDays(1)).ToUnixTimeSeconds();
+        string adres = $"https://query1.finance.yahoo.com/v8/finance/chart/{Uri.EscapeDataString(varlik.Sembol)}.IS" +
+            $"?period1={baslangic}&period2={bitis}&interval=1d";
+
+        return IndirVeOkuAsync(adres, varlik, cevap => KapanisiOku(cevap, varlik, gun));
+    }
+
+    // Gün gün gelen kapanışlardan istenen güne en yakın olanı bulur.
+    private FiyatBilgisi KapanisiOku(string cevap, Varlik varlik, DateTime gun)
+    {
+        using JsonDocument belge = JsonDocument.Parse(cevap);
+        JsonElement sonuc = belge.RootElement.GetProperty("chart").GetProperty("result")[0];
+
+        // O aralıkta hiç işlem yoksa tarih listesi gelmez.
+        if (sonuc.TryGetProperty("timestamp", out JsonElement gunler))
+        {
+            JsonElement kapanislar = sonuc.GetProperty("indicators").GetProperty("quote")[0].GetProperty("close");
+            for (int i = gunler.GetArrayLength() - 1; i >= 0; i--)
+            {
+                DateTime tarih = DateTimeOffset.FromUnixTimeSeconds(gunler[i].GetInt64()).LocalDateTime.Date;
+
+                // Kapanışı boş gelen günler atlanır.
+                if (tarih <= gun.Date && kapanislar[i].ValueKind == JsonValueKind.Number)
+                    return new FiyatBilgisi(decimal.Round(kapanislar[i].GetDecimal(), 4), null, tarih);
+            }
+        }
+
+        throw new FiyatAlinamadiException($"{Ad}: {varlik.Sembol} için {gun:dd.MM.yyyy} tarihinde fiyat yok.");
     }
 }

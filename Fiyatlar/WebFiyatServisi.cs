@@ -23,17 +23,21 @@ public abstract class WebFiyatServisi : IFiyatServisi
     // Gelen cevabın içinden fiyatı bulur.
     protected abstract FiyatBilgisi CevabiOku(string cevap, Varlik varlik);
 
-    // Cevabı indirir ve okur. Bütün sorunları anlaşılır tek bir hata türüne çevirir.
-    public async Task<FiyatBilgisi> FiyatGetirAsync(Varlik varlik)
+    // Varlığın güncel fiyatını alır.
+    public Task<FiyatBilgisi> FiyatGetirAsync(Varlik varlik) =>
+        IndirVeOkuAsync(AdresOlustur(varlik), varlik, cevap => CevabiOku(cevap, varlik));
+
+    // Adresteki cevabı indirir ve verilen yöntemle okur. Bütün sorunları anlaşılır tek bir hata türüne çevirir.
+    protected async Task<FiyatBilgisi> IndirVeOkuAsync(string adres, Varlik varlik, Func<string, FiyatBilgisi> oku)
     {
         try
         {
-            string cevap = await Istemci.GetStringAsync(AdresOlustur(varlik));
-            return CevabiOku(cevap, varlik);
+            string cevap = await Istemci.GetStringAsync(adres);
+            return oku(cevap);
         }
         catch (HttpRequestException hata) when (hata.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest)
         {
-            throw new FiyatAlinamadiException($"{Ad}: {varlik.Sembol} bulunamadı.", hata);
+            throw new FiyatAlinamadiException($"{Ad}: {varlik.Sembol} bulunamadı.", hata, bulunamadi: true);
         }
         catch (HttpRequestException hata) when (hata.StatusCode is not null)
         {

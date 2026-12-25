@@ -3,6 +3,7 @@ using DevExpress.Utils;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraEditors.Mask;
+using PortfoyTakip.Fiyatlar;
 using PortfoyTakip.Portfoyler;
 using PortfoyTakip.Varliklar;
 using PortfoyTakip.Veri;
@@ -48,6 +49,18 @@ public class IslemPenceresi : XtraForm
     // Eldekinin hepsini miktar kutusuna yazan düğme.
     private readonly EditorButton _tumu = new(ButtonPredefines.Glyph) { Caption = "Tümü", Visible = false };
 
+    // Geçmiş bir tarih seçildiyse o günün fiyatı. Bugün seçiliyse veya fiyat bulunamadıysa null olur.
+    private FiyatBilgisi? _gecmisFiyat;
+
+    // Geçmiş fiyat neden yazılamadı? Sorun yoksa boş kalır.
+    private string _gecmisFiyatNotu = "";
+
+    // Fiyatı en son istenen varlık ve gün. Aynı fiyat ikinci kez istenmez.
+    private (Varlik? Varlik, DateTime Gun) _fiyatIstegi;
+
+    // Süren fiyat isteği. Kaydetmeden önce bitmesi beklenir.
+    private Task _fiyatIsi = Task.CompletedTask;
+
     // "Tümü" düğmesinin en son yazdığı miktar. Düğmeye basılmadıysa null olur.
     private decimal? _tumuMiktari;
 
@@ -66,7 +79,7 @@ public class IslemPenceresi : XtraForm
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         Text = duzenlenen is null ? "İşlem Ekle" : "İşlemi Düzenle";
-        ClientSize = new Size(500, 530);
+        ClientSize = new Size(500, 548);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = FormStartPosition.CenterParent;
         MaximizeBox = MinimizeBox = ShowInTaskbar = false;
@@ -88,8 +101,7 @@ public class IslemPenceresi : XtraForm
         _tur.EditValue = varlik.Tur;
         VarligiSabitle(varlik);
         _yon.EditValue = tur;
-        FiyatOner();
-        VarlikBilgisiniYaz();
+        _ = FiyatiHazirlaAsync();
         Shown += (_, _) => _miktar.Focus();
     }
 
@@ -172,7 +184,7 @@ public class IslemPenceresi : XtraForm
     {
         _tur.SelectedIndexChanged += (_, _) =>
         {
-            _seciliVarlik = null;
+            VarlikSeciminiKaldir();
             VarlikListesiniDoldur();
             VarlikBilgisiniYaz();
         };
@@ -188,6 +200,8 @@ public class IslemPenceresi : XtraForm
             FiyatOner();
             VarlikBilgisiniYaz();
         };
+        // Tarih değişince o günün fiyatı önerilir.
+        _tarih.EditValueChanged += async (_, _) => await FiyatiHazirlaAsync();
         _miktar.EditValueChanged += (_, _) => TutariYaz();
         _miktar.ButtonClick += (_, e) =>
         {
@@ -243,7 +257,7 @@ public class IslemPenceresi : XtraForm
         VarlikSecenegi? secenek = SecenegiOku();
         if (secenek is null)
         {
-            _seciliVarlik = null;
+            VarlikSeciminiKaldir();
             VarlikBilgisiniYaz();
             return false;
         }
@@ -252,7 +266,7 @@ public class IslemPenceresi : XtraForm
         if (_seciliVarlik?.Tur == secenek.Tur && _seciliVarlik.Sembol == secenek.Sembol)
             return true;
 
-        _seciliVarlik = null;
+        VarlikSeciminiKaldir();
         _hata.Text = "";
         _varlikBilgisi.Text = "Güncel fiyat alınıyor...";
         try
@@ -264,8 +278,7 @@ public class IslemPenceresi : XtraForm
                 return false;
 
             _seciliVarlik = varlik;
-            FiyatOner();
-            VarlikBilgisiniYaz();
+            await FiyatiHazirlaAsync();
             return true;
         }
         catch (InvalidOperationException hata)
@@ -280,7 +293,61 @@ public class IslemPenceresi : XtraForm
         }
     }
 
-    // Güncel fiyatı fiyat kutusuna yazar. Kullanıcı kendi fiyatını yazdıysa dokunmaz.
+    // Varlık seçimini ve ona ait fiyat isteğini unutur.
+    private void VarlikSeciminiKaldir()
+    {
+        _seciliVarlik = null;
+        _fiyatIstegi = default;
+    }
+
+    // Seçili varlık ve tarih için fiyatı hazırlar. Düzenlenen işlemin kendi fiyatı değiştirilmez.
+    private Task FiyatiHazirlaAsync()
+    {
+        if (_seciliVarlik is null || _duzenlenen is not null)
+            return Task.CompletedTask;
+
+        (Varlik Varlik, DateTime Gun) istek = (_seciliVarlik, _tarih.DateTime.Date);
+        if (istek != _fiyatIstegi)
+        {
+            _fiyatIstegi = istek;
+            _fiyatIsi = FiyatiGetirAsync(istek.Varlik, istek.Gun);
+        }
+
+        return _fiyatIsi;
+    }
+
+    // Bugün için canlı fiyatı, geçmiş gün için o günün fiyatını önerir.
+    private async Task FiyatiGetirAsync(Varlik varlik, DateTime gun)
+    {
+        FiyatBilgisi? gecmis = null;
+        string not = "";
+        if (gun < DateTime.Today)
+        {
+            _varlikBilgisi.Text = $"{gun:dd.MM.yyyy} fiyatı alınıyor...";
+            try
+            {
+                gecmis = await _servis.GecmisFiyatGetirAsync(varlik, gun);
+                if (gecmis is null)
+                    not = "Altının geçmiş fiyatı alınamıyor, o günkü fiyatı elle yaz";
+            }
+            catch (FiyatAlinamadiException hata)
+            {
+                // Hisse o gün borsada yoksa kaynak "bulunamadı" der, kullanıcıya tarih söylenir.
+                not = hata.Bulunamadi ? $"{gun:dd.MM.yyyy} için fiyat bulunamadı, elle yaz" : $"{hata.Message} Elle yaz.";
+            }
+        }
+
+        // Beklerken pencere kapandıysa veya başka varlık ya da tarih seçildiyse sonuç kullanılmaz.
+        if (IsDisposed || _fiyatIstegi != (varlik, gun))
+            return;
+
+        _gecmisFiyat = gecmis;
+        _gecmisFiyatNotu = not;
+        FiyatOner();
+        VarlikBilgisiniYaz();
+    }
+
+    // Seçili güne göre fiyatı fiyat kutusuna yazar. Kullanıcı kendi fiyatını yazdıysa dokunmaz.
     private void FiyatOner()
     {
         if (_duzenlenen is not null || (_fiyat.Value != 0 && _fiyat.Value != _onerilenFiyat))
@@ -290,9 +357,18 @@ public class IslemPenceresi : XtraForm
         _fiyat.Value = _onerilenFiyat;
     }
 
-    // Seçili işlem için geçerli güncel fiyat. Döviz alırken bankanın satış kuru, satarken alış kuru geçerlidir.
-    private decimal? GecerliFiyat() =>
-        _seciliVarlik is Doviz doviz && SeciliYon == IslemTuru.Alis ? doviz.SatisKuru : _seciliVarlik?.SonFiyat;
+    // Seçili gün bugünden önce mi?
+    private bool GecmisGun => _duzenlenen is null && _tarih.DateTime.Date < DateTime.Today;
+
+    // Seçili işlem ve gün için geçerli fiyat. Döviz alırken bankanın satış kuru, satarken alış kuru geçerlidir.
+    private decimal? GecerliFiyat()
+    {
+        bool alis = SeciliYon == IslemTuru.Alis;
+        if (GecmisGun)
+            return alis ? _gecmisFiyat?.Satis ?? _gecmisFiyat?.Alis : _gecmisFiyat?.Alis;
+
+        return alis && _seciliVarlik is Doviz doviz ? doviz.SatisKuru : _seciliVarlik?.SonFiyat;
+    }
 
     // Portföyde varlıktan kaç birim olduğu.
     private decimal EldekiMiktar(Varlik varlik) => _portfoy.PozisyonHesapla(varlik).Miktar;
@@ -313,8 +389,15 @@ public class IslemPenceresi : XtraForm
         }
 
         string elde = Bicim.Miktar(eldeki, varlik.Birim);
-        string fiyat = GecerliFiyat() is decimal son ? $"son fiyat {Bicim.Fiyat(son)} TL" : "fiyat alınamadı, elle yaz";
-        _varlikBilgisi.Text = $"Elinde {elde} var · {fiyat}";
+        string fiyat = GecerliFiyat() switch
+        {
+            // Tatilde önceki iş gününün fiyatı geldiği için fiyatın ait olduğu gün de yazılır.
+            decimal gunluk when GecmisGun => $"{_gecmisFiyat!.Tarih:dd.MM.yyyy} fiyatı: {Bicim.Fiyat(gunluk)} TL",
+            decimal son => $"Son fiyat: {Bicim.Fiyat(son)} TL",
+            _ when GecmisGun => _gecmisFiyatNotu,
+            _ => "Fiyat alınamadı, elle yaz"
+        };
+        _varlikBilgisi.Text = $"Elinde {elde} var{Environment.NewLine}{fiyat}";
     }
 
     // Miktar ile fiyatın çarpımını yazar.
@@ -361,6 +444,12 @@ public class IslemPenceresi : XtraForm
             return hata.Message;
         }
 
+        // Tarih yeni değiştiyse o günün fiyatı beklenir. Fiyat değiştiyse kullanıcı görmeden kaydedilmez.
+        decimal gorulenFiyat = _fiyat.Value;
+        await FiyatiHazirlaAsync();
+        if (_fiyat.Value != gorulenFiyat)
+            return "Fiyat seçtiğin tarihe göre değişti. Kontrol edip yeniden kaydet.";
+
         return await _kaydetmeIsi(varlik, new IslemBilgisi(SeciliYon, _miktar.Value, _fiyat.Value, _tarih.DateTime.Date));
     }
 
@@ -373,7 +462,7 @@ public class IslemPenceresi : XtraForm
 
         SatirEkle(icerik, "Tür", _tur, 48);
         SatirEkle(icerik, "Varlık", _varlik, 48);
-        SatirEkle(icerik, "", _varlikBilgisi, 30);
+        SatirEkle(icerik, "", _varlikBilgisi, 48);
         SatirEkle(icerik, "İşlem", _yon, 48);
         SatirEkle(icerik, "Miktar", _miktar, 48);
         SatirEkle(icerik, "Birim fiyat (TL)", _fiyat, 48);

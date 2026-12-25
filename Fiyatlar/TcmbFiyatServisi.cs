@@ -4,8 +4,8 @@ using PortfoyTakip.Varliklar;
 
 namespace PortfoyTakip.Fiyatlar;
 
-// Döviz için yedek kaynak: Merkez Bankası'nın günlük kuru.
-public class TcmbFiyatServisi : WebFiyatServisi
+// Merkez Bankası'nın günlük kuru. Güncel dövizde yedek, geçmiş tarihli dövizde ana kaynaktır.
+public class TcmbFiyatServisi : WebFiyatServisi, IGecmisFiyatServisi
 {
     // Kaynağın adı.
     public override string Ad => "TCMB";
@@ -15,6 +15,27 @@ public class TcmbFiyatServisi : WebFiyatServisi
 
     // Bütün kurlar tek dosyada bulunur.
     protected override string AdresOlustur(Varlik varlik) => "https://www.tcmb.gov.tr/kurlar/today.xml";
+
+    // O günün kurunu alır. Hafta sonu ve tatilde kur yayımlanmadığı için geriye doğru gün gün aranır.
+    public async Task<FiyatBilgisi> GecmisFiyatGetirAsync(Varlik varlik, DateTime gun)
+    {
+        for (int geri = 0; geri < 15; geri++)
+        {
+            DateTime denenen = gun.Date.AddDays(-geri);
+            string adres = string.Create(CultureInfo.InvariantCulture,
+                $"https://www.tcmb.gov.tr/kurlar/{denenen:yyyyMM}/{denenen:ddMMyyyy}.xml");
+            try
+            {
+                return await IndirVeOkuAsync(adres, varlik, cevap => CevabiOku(cevap, varlik));
+            }
+            catch (FiyatAlinamadiException hata) when (hata.Bulunamadi)
+            {
+                // O gün kur yayımlanmamış, bir önceki güne bakılır.
+            }
+        }
+
+        throw new FiyatAlinamadiException($"{Ad}: {varlik.Sembol} için {gun:dd.MM.yyyy} tarihinde kur yok.");
+    }
 
     // Dosyadan istenen dövizin alış ve satış kurunu bulur.
     protected override FiyatBilgisi CevabiOku(string cevap, Varlik varlik)

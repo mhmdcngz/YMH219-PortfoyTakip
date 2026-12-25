@@ -4,5 +4,11 @@ namespace PortfoyTakip.Fiyatlar;
 public class FiyatAlinamadiException : Exception
 {
     // Kullanıcıya gösterilecek mesajı ve asıl hatayı saklar.
-    public FiyatAlinamadiException(string mesaj, Exception? asilHata = null) : base(mesaj, asilHata) { }
+    public FiyatAlinamadiException(string mesaj, Exception? asilHata = null, bool bulunamadi = false) : base(mesaj, asilHata)
+    {
+        Bulunamadi = bulunamadi;
+    }
+
+    // Kaynağa ulaşıldı ama istenen adreste fiyat yok muydu?
+    public bool Bulunamadi { get; }
 }
