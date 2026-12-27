@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Drawing.Printing;
 using System.IO;
 using DevExpress.XtraEditors;
 using Microsoft.Data.SqlClient;
@@ -105,6 +106,10 @@ public class AnaForm : XtraForm
         SayfayiKur();
         Controls.Add(_menu);
         ResumeLayout();
+
+        // Raporun hazırlanması sürebilir. Menü ve sayfa yerleştikten sonra doldurulur, yoksa ekran dağınık görünür.
+        Update();
+        SayfayiYenile();
     }
 
     // Menü kendi tıklama olayını bitirmeden silinmesin diye işi hemen sonrasına bırakır.
@@ -124,7 +129,7 @@ public class AnaForm : XtraForm
         ArayuzuKur();
     }
 
-    // Seçili sayfayı oluşturur ve doldurur.
+    // Seçili sayfayı oluşturur. İçi, pencere yerleştikten sonra doldurulur.
     private void SayfayiKur()
     {
         _sayfa?.Dispose();
@@ -134,7 +139,7 @@ public class AnaForm : XtraForm
             sayfa.IslemEkleIstendi += async () => await IslemEkleAsync();
             sayfa.DuzenlemeIstendi += IslemDuzenle;
             sayfa.SilmeIstendi += async islem => await IslemSilAsync(islem);
-            sayfa.ExcelIstendi += () => ExceleAktar(sayfa);
+            sayfa.ExcelIstendi += () => DosyayaKaydet("Excel'e Aktar", "Excel dosyası", "xlsx", "işlemler", sayfa.ExceleAktar);
             _sayfa = sayfa;
         }
         else if (_sayfaAdi == YanMenu.YapayZeka)
@@ -145,7 +150,14 @@ public class AnaForm : XtraForm
             sayfa.Yorum.Goster(_yorum.PortfoyId == _seciliPortfoy?.Id ? _yorum.Metin : "");
             _sayfa = sayfa;
         }
-        else if (_sayfaAdi == YanMenu.Portfoyum)
+        else if (_sayfaAdi == YanMenu.Rapor)
+        {
+            var sayfa = new RaporSayfasi();
+            sayfa.PdfIstendi += () => DosyayaKaydet("PDF Kaydet", "PDF dosyası", "pdf", "raporu", sayfa.PdfKaydet);
+            sayfa.YazdirIstendi += () => Yazdir(sayfa);
+            _sayfa = sayfa;
+        }
+        else
         {
             var sayfa = new PortfoySayfasi();
             sayfa.PortfoySecildi += async portfoy => await PortfoySecAsync(portfoy);
@@ -157,15 +169,10 @@ public class AnaForm : XtraForm
             sayfa.IslemEkleIstendi += async () => await IslemEkleAsync();
             _sayfa = sayfa;
         }
-        else
-        {
-            _sayfa = new HazirlaniyorSayfasi(_sayfaAdi);
-        }
 
         _sayfa.Dock = DockStyle.Fill;
         Controls.Add(_sayfa);
         _sayfa.BringToFront();
-        SayfayiYenile();
     }
 
     // Açık sayfadaki bilgileri yeniler.
@@ -184,6 +191,10 @@ public class AnaForm : XtraForm
         else if (_sayfa is IslemlerSayfasi islemlerSayfasi)
         {
             islemlerSayfasi.Goster(portfoy, bosYazi);
+        }
+        else if (_sayfa is RaporSayfasi raporSayfasi)
+        {
+            raporSayfasi.Goster(portfoy, bosYazi);
         }
     }
 
@@ -359,32 +370,45 @@ public class AnaForm : XtraForm
         pencere.ShowDialog(this);
     }
 
-    // Kaydedilecek yeri sorup işlemleri Excel dosyasına aktarır.
-    private void ExceleAktar(IslemlerSayfasi sayfa)
+    // Kaydedilecek yeri sorar, dosyayı verilen yöntemle kaydeder ve açmayı önerir. Excel ve PDF için kullanılır.
+    private void DosyayaKaydet(string baslik, string dosyaTuru, string uzanti, string adEki, Action<string> kaydet)
     {
         // Portföy adında dosya adına yazılamayan karakterler olabilir, örneğin "/".
         string ad = string.Join("_", _seciliPortfoy!.Ad.Split(Path.GetInvalidFileNameChars()));
         using var pencere = new SaveFileDialog
         {
-            Title = "Excel'e Aktar",
-            Filter = "Excel dosyası (*.xlsx)|*.xlsx",
-            FileName = $"{ad} işlemler {DateTime.Today:yyyy-MM-dd}.xlsx"
+            Title = baslik,
+            Filter = $"{dosyaTuru} (*.{uzanti})|*.{uzanti}",
+            FileName = $"{ad} {adEki} {DateTime.Today:yyyy-MM-dd}.{uzanti}"
         };
         if (pencere.ShowDialog(this) != DialogResult.OK)
             return;
 
         try
         {
-            sayfa.ExceleAktar(pencere.FileName);
+            kaydet(pencere.FileName);
         }
         catch (Exception hata) when (hata is IOException or UnauthorizedAccessException)
         {
-            HataGoster("Dosya kaydedilemedi. Aynı dosya Excel'de açıksa kapatıp yeniden dene.");
+            HataGoster("Dosya kaydedilemedi. Aynı dosya başka bir programda açıksa kapatıp yeniden dene.");
             return;
         }
 
-        if (XtraMessageBox.Show(this, "Dosya kaydedildi. Şimdi açılsın mı?", "Excel'e Aktar", MessageBoxButtons.YesNo) == DialogResult.Yes)
+        if (XtraMessageBox.Show(this, "Dosya kaydedildi. Şimdi açılsın mı?", baslik, MessageBoxButtons.YesNo) == DialogResult.Yes)
             DosyayiAc(pencere.FileName);
+    }
+
+    // Raporu yazdırır. Bilgisayarda yazıcı yoksa veya yazıcı hata verirse kullanıcıya söyler.
+    private void Yazdir(RaporSayfasi sayfa)
+    {
+        try
+        {
+            sayfa.Yazdir();
+        }
+        catch (Exception hata) when (hata is InvalidPrinterException or Win32Exception)
+        {
+            HataGoster("Yazdırılamadı. Bilgisayarda çalışan bir yazıcı olduğunu kontrol et ya da raporu PDF olarak kaydet.");
+        }
     }
 
     // Dosyayı bilgisayardaki varsayılan programla açar.

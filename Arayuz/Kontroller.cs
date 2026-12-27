@@ -32,6 +32,17 @@ public static class Kontroller
         dugme.Appearance.Options.UseBackColor = true;
         dugme.Appearance.Options.UseForeColor = true;
         dugme.Appearance.Options.UseBorderColor = true;
+
+        // Beyaz düğme kapalıyken de açık gibi görünmesin diye bizim renkler bırakılır, DevExpress'in soluk görünümü kullanılır.
+        if (!onemli)
+        {
+            dugme.EnabledChanged += (_, _) =>
+            {
+                dugme.Appearance.Options.UseBackColor = dugme.Enabled;
+                dugme.Appearance.Options.UseForeColor = dugme.Enabled;
+                dugme.Appearance.Options.UseBorderColor = dugme.Enabled;
+            };
+        }
         return dugme;
     }
 
