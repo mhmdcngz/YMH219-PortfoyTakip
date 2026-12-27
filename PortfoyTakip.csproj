@@ -25,6 +25,9 @@
   <ItemGroup>
     <None Update=".env">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+
+      <!-- Dağıtım paketine girmez, yoksa parola ve API anahtarı başkalarına giderdi. -->
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
     </None>
   </ItemGroup>
 
