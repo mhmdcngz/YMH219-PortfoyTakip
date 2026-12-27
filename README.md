@@ -52,7 +52,19 @@ Fiyat kaynakları:
 | Döviz | Truncgil Finans, çalışmazsa TCMB |
 | Kripto | Binance TL pariteleri |
 
-## Kurulum
+## Kurulum dosyasıyla kurulum
+
+Yalnızca programı kullanmak isteyenler içindir, kod veya DevExpress gerekmez.
+
+1. [Docker Desktop](https://www.docker.com/products/docker-desktop/)'ı kurup aç.
+2. [Releases](https://github.com/mhmdcngz/YMH219-PortfoyTakip/releases) sayfasından `PortfoyTakip-Kurulum-1.0.0.exe` dosyasını indirip çalıştır.
+3. Adımları izle. Gemini anahtarı isteğe bağlıdır.
+
+Kurulum programı veritabanı parolasını kendisi üretir ve SQL Server'ı Docker'da başlatır. İlk kurulumda SQL Server indirildiği için birkaç dakika sürebilir. Dosya dijital olarak imzalı değildir, Windows uyarı gösterirse "Ek bilgi" ve "Yine de çalıştır" seçilir.
+
+Program kaldırılınca portföyler ve `.env` dosyası silinmez, yeniden kurulunca kullanılır.
+
+## Kaynak koddan çalıştırma
 
 ### Gerekenler
 
@@ -85,6 +97,7 @@ Komutlar PowerShell içindir.
    | --- | --- |
    | `SA_PAROLA` | Veritabanı parolası. En az 8 karakter olmalı; büyük harf, küçük harf ve rakam içermeli. `$` işareti kullanma, Docker onu farklı yorumlar. |
    | `GEMINI_API_KEY` | Gemini anahtarı. Yapay zeka kullanılmayacaksa boş kalabilir. |
+   | `VERITABANI_PORTU` | Veritabanının portu. 1433 doluysa başka bir port yazılır. |
 
    Bu dosya gizli bilgi içerir ve Git'e eklenmez.
 
@@ -119,6 +132,17 @@ dotnet test Testler/PortfoyTakip.Testler.csproj
 
 Testler ortalama maliyet ve kâr/zarar hesabını, satış kurallarını, miktar kurallarını, hedef dağılımı ve raporu kapsar. Veritabanı veya internet gerektirmez.
 
+## Kurulum dosyasını hazırlama
+
+[Inno Setup 6](https://jrsoftware.org/isinfo.php) gerekir. Önce program paketlenir, sonra kurulum dosyası derlenir:
+
+```powershell
+dotnet publish PortfoyTakip.csproj -c Release -r win-x64 --self-contained true -p:SatelliteResourceLanguages=tr -o bin/Yayin
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" Kurulum\PortfoyTakip.iss
+```
+
+Sonuç `bin/Kurulum` klasöründe oluşur. `.env` dosyası pakete girmez.
+
 ## Proje yapısı
 
 | Klasör | İçerik |
@@ -131,6 +155,8 @@ Testler ortalama maliyet ve kâr/zarar hesabını, satış kurallarını, miktar
 | `Raporlar` | Yazdırılabilir portföy raporu |
 | `Veri` | Veritabanı bağlantısı, kayıt işlemleri ve migration dosyaları |
 | `Testler` | Birim testler |
+| `Kurulum` | Kurulum programı ve veritabanını hazırlayan betik |
+| `Belgeler` | Proje raporu ve diyagramlar |
 
 Derste işlenen konuların projedeki bazı karşılıkları:
 
