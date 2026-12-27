@@ -147,6 +147,11 @@ public class GeminiServisi : IYapayZekaServisi
     // İsteği gönderir ve modelin yazdığı metni döndürür.
     private static async Task<string> SorAsync(string yonerge, string girdi, string sema)
     {
+        // Kurulumda anahtar boş bırakılabilir, kullanıcıya nereye yazacağı söylenir.
+        string anahtar = EnvDosyasi.Oku("GEMINI_API_KEY", "");
+        if (anahtar.Length == 0)
+            throw new YapayZekaException("Yapay zeka için Gemini API anahtarı gerekli. Anahtarını programın klasöründeki .env dosyasında GEMINI_API_KEY= yazısının yanına yazıp yeniden dene.");
+
         var govde = new
         {
             model = Model,
@@ -164,7 +169,7 @@ public class GeminiServisi : IYapayZekaServisi
             using var istek = new HttpRequestMessage(HttpMethod.Post, Adres) { Content = JsonContent.Create(govde) };
 
             // Anahtar adreste değil başlıkta gönderilir.
-            istek.Headers.Add("x-goog-api-key", EnvDosyasi.Oku("GEMINI_API_KEY"));
+            istek.Headers.Add("x-goog-api-key", anahtar);
             using HttpResponseMessage yanit = await Istemci.SendAsync(istek);
             if (!yanit.IsSuccessStatusCode)
                 throw new YapayZekaException(HataMesaji(yanit.StatusCode));

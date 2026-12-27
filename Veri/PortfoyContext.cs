@@ -25,8 +25,8 @@ public class PortfoyContext : DbContext
     {
         var baglanti = new SqlConnectionStringBuilder
         {
-            // Docker'da çalışan SQL Server'ın adresi.
-            DataSource = "127.0.0.1,1433",
+            // Docker'da çalışan SQL Server'ın adresi. Port doluysa .env dosyasında başka port yazılabilir.
+            DataSource = $"127.0.0.1,{EnvDosyasi.Oku("VERITABANI_PORTU", "1433")}",
             InitialCatalog = "PortfoyTakip",
             UserID = "sa",
             Password = EnvDosyasi.Oku("SA_PAROLA"),

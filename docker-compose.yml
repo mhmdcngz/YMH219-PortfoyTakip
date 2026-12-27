@@ -18,8 +18,8 @@ services:
       # Parola .env dosyasından okunur, buraya yazılmaz.
       MSSQL_SA_PASSWORD: "${SA_PAROLA:?.env dosyasında SA_PAROLA tanımlı olmalı}"
     ports:
-      # Veritabanına yalnızca bu bilgisayardan bağlanılabilir.
-      - "127.0.0.1:1433:1433"
+      # Veritabanına yalnızca bu bilgisayardan bağlanılabilir. Port .env dosyasından değiştirilebilir.
+      - "127.0.0.1:${VERITABANI_PORTU:-1433}:1433"
     volumes:
       # Veriler burada saklanır, konteyner silinse de kaybolmaz.
       - sqlverisi:/var/opt/mssql

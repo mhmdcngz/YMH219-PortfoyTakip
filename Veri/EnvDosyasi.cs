@@ -5,8 +5,15 @@ namespace PortfoyTakip.Veri;
 // Parola gibi gizli bilgileri .env dosyasından okur.
 public static class EnvDosyasi
 {
-    // Verilen addaki değeri döndürür, örneğin "SA_PAROLA".
-    public static string Oku(string ad)
+    // Verilen addaki değeri döndürür, örneğin "SA_PAROLA". Değer yoksa hata verir.
+    public static string Oku(string ad) =>
+        Bul(ad) ?? throw new InvalidOperationException($".env dosyasında {ad} değeri boş ya da yok.");
+
+    // Yazılması zorunlu olmayan değeri okur, yoksa varsayılanı döndürür.
+    public static string Oku(string ad, string varsayilan) => Bul(ad) ?? varsayilan;
+
+    // Değeri dosyada arar. Boşsa veya yoksa null döner.
+    private static string? Bul(string ad)
     {
         // Dosya, derleme sırasında programın yanına kopyalanır.
         string yol = Path.Combine(AppContext.BaseDirectory, ".env");
@@ -21,6 +28,6 @@ public static class EnvDosyasi
                 return parcalar[1].Trim();
         }
 
-        throw new InvalidOperationException($".env dosyasında {ad} değeri boş ya da yok.");
+        return null;
     }
 }
