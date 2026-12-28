@@ -1,3 +1,5 @@
+<img src="Kaynaklar/Portfoy-Takip.svg" alt="Portföy Takip logosu" width="96">
+
 # YMH219-PortfoyTakip
 
 Hisse, altın, döviz ve kripto yatırımlarını tek yerden izlemek için Windows Forms ve DevExpress ile geliştirilen **portföy takip uygulaması**. Alış ve satışlar girilir; ortalama maliyet, güncel değer ve kâr/zarar canlı fiyatlarla hesaplanır.
@@ -8,12 +10,13 @@ Fırat Üniversitesi, Nesne Tabanlı Programlama (YMH 219) dersi, dönem projesi
 
 - **Portföyler:** Birden fazla portföy açılabilir, her birinin işlemleri ve özeti ayrıdır.
 - **İşlemler:** Alış ve satış eklenir, düzenlenir, silinir. Elde olandan fazlası satılamaz.
+- **Arama ve gruplama:** İşlemler aranır, sütunlara göre süzülür; türe, varlığa veya aya göre gruplanır. Alış ve satış toplamları altta görünür.
 - **Kâr/zarar:** Ortalama maliyet yöntemi kullanılır. Eldekilerin kârı ile satışlardan gerçekleşen kâr ayrı gösterilir. İşlem ücretleri hesaba katılmaz.
 - **Canlı fiyatlar:** Fiyatlar dakikada bir güncellenir. Altın dışındaki varlıklarda, seçilen günün fiyatı da önerilir.
 - **Hedef dağılım:** Her tür için hedef pay konur, hedeften sapma puan olarak görünür.
 - **Yapay zeka:** "Dün 10 gram altın aldım" gibi bir cümleden işlem çıkarır, portföyü sade Türkçeyle yorumlar.
 - **Rapor:** Portföy raporu önizlenir, yazdırılır veya PDF olarak kaydedilir.
-- **Excel:** İşlemler `.xlsx` dosyasına aktarılır.
+- **Excel:** Tabloda görünen işlemler `.xlsx` dosyasına aktarılır.
 - **Tema:** Açık ve koyu tema vardır, seçim hatırlanır.
 
 ## Ekran görüntüleri
@@ -25,6 +28,8 @@ Görüntülerdeki portföy örnektir.
 | İşlemler | Rapor |
 | --- | --- |
 | ![İşlemler sayfası: alış ve satışların listesi](Kaynaklar/EkranGoruntuleri/islemler.png) | ![Rapor sayfası: yazdırılabilir raporun önizlemesi](Kaynaklar/EkranGoruntuleri/rapor.png) |
+
+![İşlemler sayfası: varlık türüne göre gruplanmış işlemler](Kaynaklar/EkranGoruntuleri/islemler-gruplu.png)
 
 | Yapay zeka | Koyu tema |
 | --- | --- |
@@ -43,6 +48,17 @@ Görüntülerdeki portföy örnektir.
 | Yapay zeka | Google Gemini |
 | Test | xUnit |
 
+Kullanılan DevExpress bileşenleri:
+
+| Bileşen | Kullanıldığı yer |
+| --- | --- |
+| GridControl | Varlık ve işlem tabloları |
+| AccordionControl | Sol menü |
+| ChartControl | Dağılım grafiği |
+| XtraReport, DocumentViewer | Portföy raporu ve önizlemesi |
+| SearchControl | İşlemlerde arama |
+| ComboBoxEdit, SpinEdit, DateEdit, RadioGroup, MemoEdit | Giriş kutuları |
+
 Fiyat kaynakları:
 
 | Varlık | Kaynak |
@@ -57,7 +73,7 @@ Fiyat kaynakları:
 Yalnızca programı kullanmak isteyenler içindir, kod veya DevExpress gerekmez.
 
 1. [Docker Desktop](https://www.docker.com/products/docker-desktop/)'ı kurup aç.
-2. [Releases](https://github.com/mhmdcngz/YMH219-PortfoyTakip/releases) sayfasından `PortfoyTakip-Kurulum-1.0.0.exe` dosyasını indirip çalıştır.
+2. [Releases](https://github.com/mhmdcngz/YMH219-PortfoyTakip/releases) sayfasından `PortfoyTakip-Kurulum-1.1.0.exe` dosyasını indirip çalıştır.
 3. Adımları izle. Gemini anahtarı isteğe bağlıdır.
 
 Kurulum programı veritabanı parolasını kendisi üretir ve SQL Server'ı Docker'da başlatır. İlk kurulumda SQL Server indirildiği için birkaç dakika sürebilir. Dosya dijital olarak imzalı değildir, Windows uyarı gösterirse "Ek bilgi" ve "Yine de çalıştır" seçilir.
