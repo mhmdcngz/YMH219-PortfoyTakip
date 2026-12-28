@@ -2,7 +2,7 @@
 ; Önce program paketlenir, sonra bu dosya derlenir. Komutlar README'dedir.
 
 #define Ad "Portföy Takip"
-#define Surum "1.0.0"
+#define Surum "1.1.0"
 
 ; Denemelerde başka bir compose dosyası kullanılabilsin diye dışarıdan değiştirilebilir.
 #ifndef ComposeDosyasi
