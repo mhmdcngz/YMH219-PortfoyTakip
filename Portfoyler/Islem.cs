@@ -9,7 +9,7 @@ public class Islem
     private Islem() { }
 
     // Bilgileri kontrol ederek yeni işlem oluşturur. Satış kontrolü için Portfoy.IslemEkle kullanılır.
-    internal Islem(Portfoy portfoy, Varlik varlik, IslemTuru tur, decimal miktar, decimal birimFiyat, DateTime tarih)
+    internal Islem(Portfoy portfoy, Varlik varlik, IslemTuru tur, decimal miktar, decimal birimFiyat, DateTime tarih, int sira)
     {
         ArgumentNullException.ThrowIfNull(portfoy);
         ArgumentNullException.ThrowIfNull(varlik);
@@ -28,6 +28,7 @@ public class Islem
         Miktar = miktar;
         BirimFiyat = birimFiyat;
         Tarih = tarih;
+        Sira = sira;
     }
 
     // Veritabanındaki kayıt numarası.
@@ -56,6 +57,10 @@ public class Islem
 
     // İşlemin yapıldığı zaman.
     public DateTime Tarih { get; private set; }
+
+    // Aynı gün yapılan işlemlerin sırası, büyük olan sonra yapılmıştır.
+    // Bu bilgi tutulmadan önce kaydedilen işlemlerde 0'dır.
+    public int Sira { get; private set; }
 
     // Düzenlenen işlemin yeni bilgilerini alır. Bilgiler Portfoy.IslemGuncelle içinde kontrol edilmiştir.
     internal void BilgileriAl(Islem yeni)

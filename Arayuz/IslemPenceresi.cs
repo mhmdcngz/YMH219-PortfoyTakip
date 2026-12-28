@@ -32,6 +32,9 @@ public class IslemPenceresi : XtraForm
     private readonly SimpleButton _kaydet = Kontroller.Dugme("Kaydet", 130, onemli: true);
     private readonly SimpleButton _vazgec = Kontroller.Dugme("Vazgeç", 100);
 
+    // Bütün kutuların ve düğmelerin durduğu alan. Kayıt sürerken kilitlenir.
+    private readonly TableLayoutPanel _icerik;
+
     // İşlemin ekleneceği portföy ve varlık bilgilerini veren servis.
     private readonly Portfoy _portfoy;
     private readonly PortfoyServisi _servis;
@@ -90,7 +93,8 @@ public class IslemPenceresi : XtraForm
         Appearance.Options.UseBackColor = true;
 
         GirisleriHazirla();
-        Controls.Add(IcerikOlustur());
+        _icerik = IcerikOlustur();
+        Controls.Add(_icerik);
         AcceptButton = _kaydet;
         CancelButton = _vazgec;
         BilgileriDoldur();
@@ -430,14 +434,14 @@ public class IslemPenceresi : XtraForm
     // Seçili gün bugünden önce mi?
     private bool GecmisGun => _duzenlenen is null && _tarih.DateTime.Date < DateTime.Today;
 
-    // Seçili işlem ve gün için geçerli fiyat. Döviz alırken bankanın satış kuru, satarken alış kuru geçerlidir.
+    // Seçili işlem ve gün için geçerli fiyat. Döviz ve altın alırken satıcının satış fiyatı, satarken alış fiyatı geçerlidir.
     private decimal? GecerliFiyat()
     {
         bool alis = SeciliYon == IslemTuru.Alis;
         if (GecmisGun)
             return alis ? _gecmisFiyat?.Satis ?? _gecmisFiyat?.Alis : _gecmisFiyat?.Alis;
 
-        return alis && _seciliVarlik is Doviz doviz ? doviz.SatisKuru : _seciliVarlik?.SonFiyat;
+        return alis ? _seciliVarlik?.AlirkenFiyat : _seciliVarlik?.SonFiyat;
     }
 
     // Portföyde varlıktan kaç birim olduğu.
@@ -479,8 +483,10 @@ public class IslemPenceresi : XtraForm
         if (_kaydediliyor)
             return;
 
+        // Kutular birlikte kilitlenir. Kilit açılınca her kutu önceki haline döner, sabitlenmiş varlık kapalı kalır.
+        Control? odak = ActiveControl;
         _kaydediliyor = true;
-        _kaydet.Enabled = _vazgec.Enabled = false;
+        _icerik.Enabled = false;
         _hata.Text = "";
         try
         {
@@ -494,34 +500,42 @@ public class IslemPenceresi : XtraForm
         finally
         {
             _kaydediliyor = false;
-            _kaydet.Enabled = _vazgec.Enabled = true;
+            _icerik.Enabled = true;
+
+            // Pencere açık kaldıysa kullanıcı kaldığı kutudan devam eder.
+            if (DialogResult == DialogResult.None)
+                odak?.Select();
         }
     }
 
     // Kaydetmeyi dener. Sorun varsa hata mesajı, yoksa null döner.
     private async Task<string?> DenetleVeKaydetAsync()
     {
+        // Kaydedilecek bilgiler, kullanıcının Kaydet'e bastığı anda gördükleridir.
+        IslemBilgisi gorulen = GirilenBilgi();
         if (!await VarligiGetirAsync() || _seciliVarlik is not Varlik varlik)
             return _hata.Text.Length > 0 ? _hata.Text : "Bir varlık seç.";
 
         try
         {
             // Miktar kuralı varlığa göre değişir, 1,5 adet hisse kabul edilmez.
-            varlik.MiktarDogrula(_miktar.Value);
+            varlik.MiktarDogrula(gorulen.Miktar);
         }
         catch (ArgumentException hata)
         {
             return hata.Message;
         }
 
-        // Tarih yeni değiştiyse o günün fiyatı beklenir. Fiyat değiştiyse kullanıcı görmeden kaydedilmez.
-        decimal gorulenFiyat = _fiyat.Value;
+        // Varlık veya tarih yeni değiştiyse fiyatı beklenir. Bu sırada değişen bilgi kullanıcı görmeden kaydedilmez.
         await FiyatiHazirlaAsync();
-        if (_fiyat.Value != gorulenFiyat)
-            return "Fiyat seçtiğin tarihe göre değişti. Kontrol edip yeniden kaydet.";
+        if (GirilenBilgi() != gorulen)
+            return "Fiyat veya miktar yeni dolduruldu. Kontrol edip yeniden kaydet.";
 
-        return await _kaydetmeIsi(varlik, new IslemBilgisi(SeciliYon, _miktar.Value, _fiyat.Value, _tarih.DateTime.Date));
+        return await _kaydetmeIsi(varlik, gorulen);
     }
+
+    // Kutularda o an yazan işlem bilgileri.
+    private IslemBilgisi GirilenBilgi() => new(SeciliYon, _miktar.Value, _fiyat.Value, _tarih.DateTime.Date);
 
     // Kutuları etiketleriyle alt alta yerleştirir.
     private TableLayoutPanel IcerikOlustur()

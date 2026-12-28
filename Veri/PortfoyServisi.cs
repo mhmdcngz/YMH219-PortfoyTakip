@@ -9,10 +9,23 @@ namespace PortfoyTakip.Veri;
 public sealed class PortfoyServisi : IDisposable
 {
     // Program açık olduğu sürece kullanılan veritabanı bağlantısı.
-    private readonly PortfoyContext _context = new();
+    private readonly PortfoyContext _context;
 
     // Fiyatları internetten alan sınıf.
-    private readonly FiyatGuncelleyici _guncelleyici = FiyatGuncelleyici.Varsayilan();
+    private readonly FiyatGuncelleyici _guncelleyici;
+
+    // Programda kullanılan veritabanı ve fiyat kaynaklarıyla çalışır.
+    public PortfoyServisi() : this(new PortfoyContext(), FiyatGuncelleyici.Varsayilan()) { }
+
+    // Veritabanı ve fiyat kaynakları dışarıdan verilir, testlerde sahteleri kullanılır.
+    public PortfoyServisi(PortfoyContext context, FiyatGuncelleyici guncelleyici)
+    {
+        _context = context;
+        _guncelleyici = guncelleyici;
+    }
+
+    // Bellekteki veriler veritabanıyla aynı mı? Yüklenmediyse veya bir kayıt yarım kaldıysa false olur.
+    public bool Yuklendi { get; private set; }
 
     // Yüklenmiş portföyler, ada göre sıralı.
     public List<Portfoy> Portfoyler { get; private set; } = [];
@@ -20,15 +33,42 @@ public sealed class PortfoyServisi : IDisposable
     // Tablolar yoksa oluşturur, sonra varlıkları ve portföyleri işlemleriyle birlikte yükler.
     public async Task YukleAsync()
     {
-        // Yarım kalmış bir kayıttan bellekte değişiklik kaldıysa unutulur.
-        _context.ChangeTracker.Clear();
+        BellektekileriUnut();
         await _context.Database.MigrateAsync();
         await _context.Varliklar.LoadAsync();
         Portfoyler = await _context.Portfoyler
             .Include(p => p.Islemler).ThenInclude(i => i.Varlik)
             .Include(p => p.Hedefler)
             .OrderBy(p => p.Ad)
+
+            // İşlemler ve hedefler ayrı sorgularla gelir, yoksa her işlem her hedef için tekrarlanırdı.
+            .AsSplitQuery()
             .ToListAsync();
+        Yuklendi = true;
+    }
+
+    // Bellekteki kayıtları ve kaydedilmemiş değişiklikleri unutur. Sonraki işten önce YukleAsync çağrılmalıdır.
+    public void BellektekileriUnut()
+    {
+        _context.ChangeTracker.Clear();
+        Yuklendi = false;
+    }
+
+    // Değişiklikleri kaydeder. Kaydedilemeyen değişiklik unutulur ki sonraki kayıtlara karışmasın.
+    private async Task KaydetAsync()
+    {
+        if (!Yuklendi)
+            throw new InvalidOperationException("Veriler yeniden yüklenmeden kayıt yapılamaz.");
+
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch
+        {
+            BellektekileriUnut();
+            throw;
+        }
     }
 
     // Yeni portföyü kaydeder. Aynı ad varsa kaydetmez.
@@ -39,16 +79,7 @@ public sealed class PortfoyServisi : IDisposable
             throw new InvalidOperationException($"\"{portfoy.Ad}\" adında bir portföy zaten var.");
 
         _context.Portfoyler.Add(portfoy);
-        try
-        {
-            await _context.SaveChangesAsync();
-        }
-        catch
-        {
-            // Kaydedilemeyen portföy sonraki kayıtlara karışmasın.
-            _context.Entry(portfoy).State = EntityState.Detached;
-            throw;
-        }
+        await KaydetAsync();
 
         Portfoyler = Portfoyler.Append(portfoy).OrderBy(p => p.Ad).ToList();
         return portfoy;
@@ -57,6 +88,8 @@ public sealed class PortfoyServisi : IDisposable
     // Portföyü ve içindeki bütün işlemleri siler.
     public async Task PortfoySilAsync(Portfoy portfoy)
     {
+        // Ekrandaki portföy yeniden yüklemeden önce alınmış olabilir, bellekteki güncel hali kullanılır.
+        portfoy = Portfoyler.FirstOrDefault(p => p.Id == portfoy.Id) ?? portfoy;
         await _context.Portfoyler.Where(p => p.Id == portfoy.Id).ExecuteDeleteAsync();
 
         // Silinen kayıtlar bellekten de çıkarılır.
@@ -72,7 +105,7 @@ public sealed class PortfoyServisi : IDisposable
     public async Task HedefleriKaydetAsync(Portfoy portfoy, IReadOnlyDictionary<string, decimal> yuzdeler)
     {
         portfoy.HedefleriBelirle(yuzdeler);
-        await _context.SaveChangesAsync();
+        await KaydetAsync();
     }
 
     // Bir türün seçilebilen varlıkları: hazır liste ve daha önce eklenmiş olanlar.
@@ -106,21 +139,21 @@ public sealed class PortfoyServisi : IDisposable
     {
         varlik = KayitliVarlik(varlik.Tur, varlik.Sembol) ?? varlik;
         portfoy.IslemEkle(varlik, bilgi.Tur, bilgi.Miktar, bilgi.BirimFiyat, bilgi.Tarih);
-        await _context.SaveChangesAsync();
+        await KaydetAsync();
     }
 
     // Kayıtlı işlemi yeni bilgilerle değiştirir.
     public async Task IslemGuncelleAsync(Portfoy portfoy, int islemId, IslemBilgisi bilgi)
     {
         portfoy.IslemGuncelle(IslemBul(portfoy, islemId), bilgi.Tur, bilgi.Miktar, bilgi.BirimFiyat, bilgi.Tarih);
-        await _context.SaveChangesAsync();
+        await KaydetAsync();
     }
 
     // İşlemi siler.
     public async Task IslemSilAsync(Portfoy portfoy, int islemId)
     {
         portfoy.IslemSil(IslemBul(portfoy, islemId));
-        await _context.SaveChangesAsync();
+        await KaydetAsync();
     }
 
     // Numarası verilen işlemi portföyde bulur.
@@ -132,12 +165,12 @@ public sealed class PortfoyServisi : IDisposable
     private Varlik? KayitliVarlik(string tur, string sembol) =>
         _context.Varliklar.Local.FirstOrDefault(v => v.Tur == tur && v.Sembol == sembol);
 
-    // Portföydeki varlıkların fiyatlarını günceller, kaydeder ve hata mesajlarını döndürür.
+    // Elde olan varlıkların fiyatlarını günceller, kaydeder ve hata mesajlarını döndürür.
     public async Task<List<string>> FiyatlariGuncelleAsync(Portfoy portfoy)
     {
-        IEnumerable<Varlik> varliklar = portfoy.Islemler.Select(i => i.Varlik).Distinct();
-        List<string> hatalar = await _guncelleyici.GuncelleAsync(varliklar);
-        await _context.SaveChangesAsync();
+        // Tamamı satılmış varlıkların fiyatı kullanılmadığı için sorulmaz.
+        List<string> hatalar = await _guncelleyici.GuncelleAsync(portfoy.EldekiVarliklar());
+        await KaydetAsync();
         return hatalar;
     }
 

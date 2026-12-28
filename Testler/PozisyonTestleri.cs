@@ -125,6 +125,20 @@ public class PozisyonTestleri
         Assert.Equal(10, alis.Miktar);
     }
 
+    // Aynı gün önce satış, sonra alış yapıldıysa yeni alış önceki satışın kârını değiştirmez.
+    [Fact]
+    public void AyniGundeIslemlerGirildigiSiraylaHesaplanir()
+    {
+        Al(10, 100, gun: 1);
+        Sat(10, 150, gun: 2);
+        Al(10, 200, gun: 2);
+
+        Pozisyon sonuc = _portfoy.PozisyonHesapla(_hisse);
+
+        Assert.Equal(500, sonuc.GerceklesenKar);
+        Assert.Equal(200, sonuc.OrtalamaMaliyet);
+    }
+
     // Aralık 2026'nın verilen gününe alış ekler.
     private Islem Al(decimal miktar, decimal fiyat, int gun) =>
         _portfoy.IslemEkle(_hisse, IslemTuru.Alis, miktar, fiyat, new DateTime(2026, 12, gun));

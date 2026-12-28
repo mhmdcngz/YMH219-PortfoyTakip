@@ -8,6 +8,12 @@ namespace PortfoyTakip.Veri;
 // Sınıflarımız ile SQL Server tabloları arasındaki bağlantı.
 public class PortfoyContext : DbContext
 {
+    // Programın kullandığı bağlantı, adresi .env dosyasından okunur.
+    public PortfoyContext() { }
+
+    // Bağlantı ayarları dışarıdan verilir, testler kendi veritabanını böyle kullanır.
+    public PortfoyContext(DbContextOptions<PortfoyContext> ayarlar) : base(ayarlar) { }
+
     // Portföyler tablosu.
     public DbSet<Portfoy> Portfoyler => Set<Portfoy>();
 
@@ -23,6 +29,10 @@ public class PortfoyContext : DbContext
     // Hangi veritabanına bağlanılacağını belirler.
     protected override void OnConfiguring(DbContextOptionsBuilder ayarlar)
     {
+        // Ayarlar dışarıdan verildiyse değiştirilmez.
+        if (ayarlar.IsConfigured)
+            return;
+
         var baglanti = new SqlConnectionStringBuilder
         {
             // Docker'da çalışan SQL Server'ın adresi. Port doluysa .env dosyasında başka port yazılabilir.

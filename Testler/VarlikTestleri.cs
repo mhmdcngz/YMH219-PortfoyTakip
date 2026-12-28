@@ -1,4 +1,6 @@
+using Microsoft.EntityFrameworkCore;
 using PortfoyTakip.Varliklar;
+using PortfoyTakip.Veri;
 
 namespace PortfoyTakip.Testler;
 
@@ -41,5 +43,21 @@ public class VarlikTestleri
         var dolar = new Doviz("USD", "Amerikan Doları");
 
         Assert.Throws<ArgumentException>(() => dolar.KurGuncelle(51, 50, new DateTime(2026, 12, 1)));
+    }
+
+    // Türün ekrandaki adı ile veritabanındaki adı dört tür için de aynı sınıfı gösterir.
+    [Theory]
+    [InlineData("Hisse", "Hisse")]
+    [InlineData("Altın", "Altin")]
+    [InlineData("Döviz", "Doviz")]
+    [InlineData("Kripto", "Kripto")]
+    public void TurAdlariAyniSinifiGosterir(string ekrandaki, string veritabanindaki)
+    {
+        Varlik varlik = VarlikKatalogu.Hepsi.First(s => s.Tur == ekrandaki).Olustur();
+        using var context = new PortfoyContext(new DbContextOptionsBuilder<PortfoyContext>().UseSqlServer("Server=kullanilmaz").Options);
+
+        Assert.Equal(ekrandaki, varlik.Tur);
+        Assert.Equal(veritabanindaki, context.Model.FindEntityType(varlik.GetType())!.GetDiscriminatorValue());
+        Assert.Equal(4, VarlikKatalogu.Turler.Count);
     }
 }

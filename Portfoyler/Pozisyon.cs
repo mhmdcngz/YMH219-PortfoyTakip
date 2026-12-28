@@ -11,8 +11,8 @@ public class Pozisyon
     {
         Varlik = varlik;
 
-        // Aynı anda yapılmış alış ve satış varsa önce alış işlenir.
-        foreach (Islem islem in islemler.OrderBy(i => i.Tarih).ThenBy(i => i.Tur))
+        // Aynı gün yapılanlar girildikleri sırayla işlenir. Sırası bilinmeyen eski kayıtlarda önce alış işlenir.
+        foreach (Islem islem in islemler.OrderBy(i => i.Tarih).ThenBy(i => i.Sira).ThenBy(i => i.Tur))
         {
             if (islem.Tur == IslemTuru.Alis)
                 AlisIsle(islem);
