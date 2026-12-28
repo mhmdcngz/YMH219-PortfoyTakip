@@ -7,6 +7,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>Kaynaklar\uygulama.ico</ApplicationIcon>
+    <Version>1.1.0</Version>
 
     <!-- Testler ayrı bir projedir, programın içine derlenmez. -->
     <DefaultItemExcludes>$(DefaultItemExcludes);Testler\**</DefaultItemExcludes>
@@ -19,6 +20,11 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
+  </ItemGroup>
+
+  <!-- Menüde görünen logo programın içine gömülür. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Kaynaklar\Portfoy-Takip.svg" LogicalName="logo.svg" />
   </ItemGroup>
 
   <!-- .env dosyası programın yanına kopyalanır, program parolayı oradan okur. -->
