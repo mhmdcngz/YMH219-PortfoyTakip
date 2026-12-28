@@ -1,4 +1,5 @@
 using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
 using PortfoyTakip.Portfoyler;
 
 namespace PortfoyTakip.Arayuz;
@@ -15,6 +16,10 @@ public class IslemlerSayfasi : UserControl
     // Portföyün adı ve işlem sayısı.
     private readonly Label _baslik = Kontroller.Yazi("", 15, Tema.Secili.Yazi, kalin: true);
     private readonly Label _islemSayisi = Kontroller.Yazi("", 10.5f, Tema.Secili.SolukYazi);
+
+    // Tablonun üstündeki arama kutusu ve gruplama listesi.
+    private readonly SearchControl _ara = new();
+    private readonly ComboBoxEdit _grupla = new();
 
     // İşlem tablosu.
     private readonly IslemTablosu _tablo = new();
@@ -35,6 +40,8 @@ public class IslemlerSayfasi : UserControl
         Padding = new Padding(16, 12, 20, 20);
 
         Kart kart = Kontroller.TabloKarti("İşlemler", _islemSayisi, _tablo);
+        kart.Controls.Add(AramaSatiriOlustur());
+        kart.Controls[^2].SendToBack();
         Controls.Add(kart);
         Controls.Add(UstSatirOlustur());
 
@@ -71,6 +78,30 @@ public class IslemlerSayfasi : UserControl
     {
         if (_tablo.SeciliIslem() is Islem islem)
             istek?.Invoke(islem);
+    }
+
+    // Arama kutusu solda, gruplama listesi sağdadır.
+    private Panel AramaSatiriOlustur()
+    {
+        // Yazdıkça işlemler süzülür.
+        _ara.EditValueChanged += (_, _) => _tablo.Ara(_ara.Text);
+        _ara.Properties.NullValuePrompt = "Varlık, sembol veya tür ara";
+        _ara.Properties.AutoHeight = false;
+        _ara.Dock = DockStyle.Left;
+        _ara.Width = 320;
+
+        _grupla.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
+        _grupla.Properties.AutoHeight = false;
+        _grupla.Properties.Items.AddRange(IslemTablosu.GruplamaAdlari.ToArray());
+        _grupla.SelectedIndex = 0;
+        _grupla.SelectedIndexChanged += (_, _) => _tablo.Grupla(_grupla.Text);
+        _grupla.Dock = DockStyle.Right;
+        _grupla.Width = 200;
+
+        var satir = new Panel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(4, 2, 4, 6), BackColor = Color.Transparent };
+        satir.Controls.Add(_ara);
+        satir.Controls.Add(_grupla);
+        return satir;
     }
 
     // Portföy adı solda, düğmeler sağdadır.

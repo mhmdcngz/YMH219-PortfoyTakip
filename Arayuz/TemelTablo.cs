@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 using DevExpress.Data;
 using DevExpress.Utils;
 using DevExpress.XtraEditors.Controls;
@@ -6,6 +7,7 @@ using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Base;
 using DevExpress.XtraGrid.Views.Grid;
+using DevExpress.XtraGrid.Views.Grid.ViewInfo;
 using PortfoyTakip.Varliklar;
 
 namespace PortfoyTakip.Arayuz;
@@ -24,6 +26,7 @@ public abstract class TemelTablo<T> : GridControl where T : class
     protected readonly Font Kalin = new("Segoe UI Semibold", 11);
     protected readonly Font Kucuk = new("Segoe UI", 10);
     protected readonly Font EtiketFontu = new("Segoe UI Semibold", 10);
+    private readonly Font _simgeFontu = new("Segoe MDL2 Assets", 9);
 
     // Tablonun satır ve sütunlarını yöneten görünüm.
     protected readonly GridView Gorunum;
@@ -63,6 +66,7 @@ public abstract class TemelTablo<T> : GridControl where T : class
         Gorunum.ColumnPanelRowHeight = 36;
 
         Gorunum.CustomDrawColumnHeader += BaslikCiz;
+        Gorunum.MouseDown += SuzmeListesiniAc;
         Gorunum.CustomDrawCell += ZeminiVeHucreyiCiz;
         Gorunum.CustomDrawEmptyForeground += BosYaziCiz;
     }
@@ -75,11 +79,29 @@ public abstract class TemelTablo<T> : GridControl where T : class
         int seciliSatir = Gorunum.FocusedRowHandle;
 
         _bosYazi = bosYazi;
+
+        // Satırlar aynıysa yalnızca yazılar yenilenir, böylece açılıp kapatılan gruplar bozulmaz.
+        if (DataSource is IReadOnlyList<T> eskiler && eskiler.SequenceEqual(satirlar))
+        {
+            Gorunum.RefreshData();
+            return;
+        }
+
+        T? secili = SeciliSatir();
         DataSource = satirlar;
         Gorunum.RefreshData();
-        Gorunum.FocusedRowHandle = Math.Min(seciliSatir, Gorunum.RowCount - 1);
+        Gorunum.ExpandAllGroups();
+
+        // Seçili kayıt hâlâ listedeyse yeri değişse bile seçili kalır.
+        int sira = secili is null ? -1 : satirlar.ToList().IndexOf(secili);
+        int yeniSatir = sira < 0 ? GridControl.InvalidRowHandle : Gorunum.GetRowHandle(sira);
+        Gorunum.FocusedRowHandle = Gorunum.IsValidRowHandle(yeniSatir) ? yeniSatir : Math.Min(seciliSatir, Gorunum.DataRowCount - 1);
         Gorunum.TopRowIndex = ustSatir;
     }
+
+    // Seçili satırdaki kayıt. Tablo boşsa veya grup başlığı seçiliyse null döner.
+    protected T? SeciliSatir() =>
+        Gorunum.IsDataRow(Gorunum.FocusedRowHandle) ? Gorunum.GetFocusedRow() as T : null;
 
     // Hücrenin içini alt sınıf çizer.
     protected abstract void HucreCiz(Graphics cizim, string alan, Rectangle hucre, T satir);
@@ -136,24 +158,64 @@ public abstract class TemelTablo<T> : GridControl where T : class
     // Hücrenin kenarlarında boşluk bırakır.
     protected static Rectangle IcAlan(Rectangle hucre) => Rectangle.Inflate(hucre, -6, 0);
 
-    // Sütun başlığını sade biçimde çizer. Sıralanan sütunda ok görünür.
+    // Sütun başlığını sade biçimde çizer. Sıralanan sütunda ok, süzülebilen sütunda huni simgesi görünür.
     private void BaslikCiz(object sender, ColumnHeaderCustomDrawEventArgs e)
     {
         using var zemin = new SolidBrush(Tema.Secili.Kart);
         e.Graphics.FillRectangle(zemin, e.Bounds);
         if (e.Column is not null)
         {
-            string ok = e.Column.SortOrder switch
-            {
-                ColumnSortOrder.Ascending => " ↑",
-                ColumnSortOrder.Descending => " ↓",
-                _ => ""
-            };
-            TextRenderer.DrawText(e.Graphics, e.Column.Caption + ok, Kucuk, IcAlan(e.Bounds), Tema.Secili.SolukYazi,
+            TextRenderer.DrawText(e.Graphics, BaslikYazisi(e.Column), Kucuk, IcAlan(e.Bounds), Tema.Secili.SolukYazi,
                 SolaYasli(e.Column.FieldName) ? Sola : Saga);
+
+            // Huni simgesi süzme listesini açar, sütun süzülmüşse mavi olur.
+            if (e.Column.OptionsFilter.AllowFilter && Gorunum.OptionsCustomization.AllowFilter)
+            {
+                bool suzuldu = !string.IsNullOrEmpty(e.Column.FilterInfo.FilterString);
+                using var huniRengi = new SolidBrush(suzuldu ? Tema.Vurgu : Tema.Secili.SolukYazi);
+                using var ortala = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+
+                // Küçük simgenin kenarları renklenmesin diye yalnızca gri tonlarla yumuşatılır, sonra eski ayara dönülür.
+                TextRenderingHint eskiAyar = e.Graphics.TextRenderingHint;
+                e.Graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                e.Graphics.DrawString("\uE71C", _simgeFontu, huniRengi, HuniAlani(e.Column, e.Bounds), ortala);
+                e.Graphics.TextRenderingHint = eskiAyar;
+            }
         }
 
         e.Handled = true;
+    }
+
+    // Sütun başlığının yazısı. Sıralama varsa yönünü gösteren ok eklenir.
+    private static string BaslikYazisi(GridColumn sutun) => sutun.Caption + sutun.SortOrder switch
+    {
+        ColumnSortOrder.Ascending => " ↑",
+        ColumnSortOrder.Descending => " ↓",
+        _ => ""
+    };
+
+    // Huni simgesinin başlıktaki yeri, yazının hemen sağıdır.
+    private Rectangle HuniAlani(GridColumn sutun, Rectangle baslik)
+    {
+        int yaziGenisligi = TextRenderer.MeasureText(BaslikYazisi(sutun), Kucuk, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+        return new Rectangle(IcAlan(baslik).X + yaziGenisligi + LogicalToDeviceUnits(2), baslik.Y, LogicalToDeviceUnits(24), baslik.Height);
+    }
+
+    // Huni simgesine basılınca sütunun süzme listesini açar.
+    private void SuzmeListesiniAc(object? sender, MouseEventArgs e)
+    {
+        GridHitInfo yer = Gorunum.CalcHitInfo(e.Location);
+        if (e.Button != MouseButtons.Left || !yer.InColumn || yer.Column is null
+            || !yer.Column.OptionsFilter.AllowFilter || !Gorunum.OptionsCustomization.AllowFilter)
+            return;
+
+        Rectangle baslik = ((GridViewInfo)Gorunum.GetViewInfo()).ColumnsInfo[yer.Column].Bounds;
+        if (!HuniAlani(yer.Column, baslik).Contains(e.Location))
+            return;
+
+        // Aynı tıklama sütunu bir de sıralamasın.
+        DXMouseEventArgs.GetMouseArgs(e).Handled = true;
+        Gorunum.ShowFilterPopup(yer.Column);
     }
 
     // Satırın zeminini ve ayırıcı çizgisini çizer, içini alt sınıfa bırakır.
@@ -176,8 +238,12 @@ public abstract class TemelTablo<T> : GridControl where T : class
     // Tablo boşsa ortasına açıklama yazar.
     private void BosYaziCiz(object sender, CustomDrawEventArgs e)
     {
-        if (Gorunum.RowCount == 0)
-            TextRenderer.DrawText(e.Graphics, _bosYazi, Normal, e.Bounds, Tema.Secili.SolukYazi, Ortaya | TextFormatFlags.WordBreak);
+        if (Gorunum.RowCount > 0)
+            return;
+
+        // Kayıt var ama arama veya süzme hepsini gizlediyse bu söylenir.
+        string yazi = DataSource is IReadOnlyList<T> { Count: > 0 } ? "Aramaya veya filtreye uyan kayıt yok." : _bosYazi;
+        TextRenderer.DrawText(e.Graphics, yazi, Normal, e.Bounds, Tema.Secili.SolukYazi, Ortaya | TextFormatFlags.WordBreak);
     }
 
     // Tablo kapanınca yazı tiplerini de bırakır.
@@ -190,6 +256,7 @@ public abstract class TemelTablo<T> : GridControl where T : class
             Kalin.Dispose();
             Kucuk.Dispose();
             EtiketFontu.Dispose();
+            _simgeFontu.Dispose();
         }
     }
 }

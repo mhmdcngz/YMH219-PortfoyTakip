@@ -2,7 +2,7 @@ using DevExpress.XtraEditors.Controls;
 
 namespace PortfoyTakip.Arayuz;
 
-// DevExpress pencerelerindeki İngilizce düğme yazılarını Türkçeye çevirir.
+// DevExpress pencerelerindeki İngilizce yazıları Türkçeye çevirir.
 public class TurkceMetinler : Localizer
 {
     // Bilinen yazıların Türkçesini, diğerlerinin kendisini döndürür.
@@ -12,6 +12,11 @@ public class TurkceMetinler : Localizer
         StringId.XtraMessageBoxCancelButtonText => "Vazgeç",
         StringId.XtraMessageBoxYesButtonText => "Evet",
         StringId.XtraMessageBoxNoButtonText => "Hayır",
+        StringId.OK => "Tamam",
+        StringId.Cancel => "Vazgeç",
+        StringId.FilterShowAll => "(Tümü)",
+        StringId.DateEditToday => "Bugün",
+        StringId.DateEditClear => "Temizle",
         _ => base.GetLocalizedString(id)
     };
 }
