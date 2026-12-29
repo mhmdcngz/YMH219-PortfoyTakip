@@ -2,6 +2,8 @@ using System.Globalization;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
 using PortfoyTakip.Arayuz;
+using PortfoyTakip.Veri;
+using PortfoyTakip.YapayZeka;
 
 namespace PortfoyTakip;
 
@@ -22,6 +24,6 @@ static class Program
         WindowsFormsSettings.DefaultFont = new Font("Segoe UI", 10.5f);
         Localizer.Active = new TurkceMetinler();
         Tema.Yukle();
-        Application.Run(new AnaForm());
+        Application.Run(new AnaForm(new PortfoyServisi(), new GeminiServisi()));
     }
 }

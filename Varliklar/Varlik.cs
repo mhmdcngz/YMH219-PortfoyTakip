@@ -28,6 +28,9 @@ public abstract class Varlik
     // Bilinen son fiyat. Henüz fiyat alınmadıysa null olur.
     public decimal? SonFiyat { get; private set; }
 
+    // Kullanıcının alırken ödeyeceği birim fiyat. Alış ve satış fiyatı ayrı olan türler bunu değiştirir.
+    public virtual decimal? AlirkenFiyat => SonFiyat;
+
     // Son fiyatın alındığı zaman.
     public DateTime? FiyatTarihi { get; private set; }
 

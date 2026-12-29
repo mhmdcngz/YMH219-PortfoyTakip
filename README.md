@@ -146,7 +146,9 @@ Komutlar PowerShell içindir.
 dotnet test Testler/PortfoyTakip.Testler.csproj
 ```
 
-Testler ortalama maliyet ve kâr/zarar hesabını, satış kurallarını, miktar kurallarını, hedef dağılımı ve raporu kapsar. Veritabanı veya internet gerektirmez.
+Testler ortalama maliyet ve kâr/zarar hesabını, satış kurallarını, miktar kurallarını, hedef dağılımı, raporu, fiyat güncelleme sırasını, işlem penceresini ve yapay zeka cevaplarının denetimini kapsar. İnternet gerektirmez.
+
+Veritabanı testleri normalde atlanır. Çalıştırmak için `PORTFOY_TEST_SUNUCUSU` ortam değişkenine bir SQL Server bağlantı yazısı verilir. Her test kendi geçici veritabanını oluşturup siler, programın `PortfoyTakip` veritabanına dokunmaz.
 
 ## Kurulum dosyasını hazırlama
 

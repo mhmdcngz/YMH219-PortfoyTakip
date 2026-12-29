@@ -21,10 +21,10 @@ public class AnaForm : XtraForm
     private const string BaglantiYok = "Veritabanına bağlanılamadı. Docker Desktop'ın ve SQL Server'ın çalıştığını kontrol edip \"Fiyatları Güncelle\" düğmesine bas.";
 
     // Veritabanı ve fiyat işlemleri.
-    private readonly PortfoyServisi _servis = new();
+    private readonly PortfoyServisi _servis;
 
     // Cümleleri çözen yapay zeka servisi.
-    private readonly IYapayZekaServisi _yapayZeka = new GeminiServisi();
+    private readonly IYapayZekaServisi _yapayZeka;
 
     // Veritabanı işlerinin aynı anda değil, sırayla yapılmasını sağlar.
     private readonly SemaphoreSlim _sira = new(1, 1);
@@ -43,16 +43,19 @@ public class AnaForm : XtraForm
     // Son yorum ve ait olduğu portföy. Sayfa değişince kaybolmasın diye saklanır.
     private (int PortfoyId, string Metin) _yorum;
 
-    // Fiyat durumu, tema değişince yeniden yazılabilsin diye saklanır.
-    private string _durum = "";
-    private bool _guncelleniyor;
+    // Son fiyat durumu ve ait olduğu portföy. Başka portföyde gösterilmez.
+    private (int PortfoyId, string Metin) _durum;
 
-    // Veriler veritabanından yüklendi mi?
-    private bool _yuklendi;
+    // Güncelleme sürerken başka portföy seçilirse onu da günceller.
+    private readonly GuncellemeSirasi _guncelleme;
 
     // Pencereyi ekrana sığacak boyutta oluşturur.
-    public AnaForm()
+    public AnaForm(PortfoyServisi servis, IYapayZekaServisi yapayZeka)
     {
+        _servis = servis;
+        _yapayZeka = yapayZeka;
+        _guncelleme = new GuncellemeSirasi(() => _seciliPortfoy?.Id, SeciliyiGuncelleAsync);
+
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         Text = "Portföy Takip";
@@ -179,14 +182,14 @@ public class AnaForm : XtraForm
     private void SayfayiYenile()
     {
         // Veritabanına ulaşılamıyorsa kaydedilip kaydedilmediği belli olmayan bilgiler gösterilmez.
-        Portfoy? portfoy = _yuklendi ? _seciliPortfoy : null;
-        string bosYazi = !_yuklendi ? (_guncelleniyor ? "Yükleniyor..." : BaglantiYok)
+        Portfoy? portfoy = _servis.Yuklendi ? _seciliPortfoy : null;
+        string bosYazi = !_servis.Yuklendi ? (_guncelleme.Suruyor ? "Yükleniyor..." : BaglantiYok)
             : portfoy is null ? PortfoyYok : IslemYok;
 
         if (_sayfa is PortfoySayfasi portfoySayfasi)
         {
-            portfoySayfasi.Goster(_yuklendi ? _servis.Portfoyler : [], portfoy, bosYazi);
-            portfoySayfasi.DurumGoster(_durum, _guncelleniyor);
+            portfoySayfasi.Goster(_servis.Yuklendi ? _servis.Portfoyler : [], portfoy, bosYazi);
+            portfoySayfasi.DurumGoster(_durum.PortfoyId == portfoy?.Id ? _durum.Metin : "", _guncelleme.Suruyor);
         }
         else if (_sayfa is IslemlerSayfasi islemlerSayfasi)
         {
@@ -252,9 +255,9 @@ public class AnaForm : XtraForm
     // Yapay zeka kayıt yapamaz, her işlemi kullanıcı onaylar.
     private async Task CumledenIslemEkleAsync(YapayZekaSayfasi sayfa, string cumle)
     {
-        if (!_yuklendi || _seciliPortfoy is null)
+        if (!_servis.Yuklendi || _seciliPortfoy is null)
         {
-            sayfa.SonucGoster(_yuklendi ? "Önce Portföyüm sayfasından bir portföy ekle." : BaglantiYok, hata: true, kutuyuBosalt: false);
+            sayfa.SonucGoster(_servis.Yuklendi ? "Önce Portföyüm sayfasından bir portföy ekle." : BaglantiYok, hata: true, kutuyuBosalt: false);
             return;
         }
 
@@ -293,9 +296,9 @@ public class AnaForm : XtraForm
     // Seçili portföyün rakamlarını yapay zekaya yorumlatır.
     private async Task PortfoyuYorumlaAsync(YorumKarti kart)
     {
-        if (!_yuklendi || _seciliPortfoy is not Portfoy portfoy)
+        if (!_servis.Yuklendi || _seciliPortfoy is not Portfoy portfoy)
         {
-            kart.Goster(_yuklendi ? "Önce Portföyüm sayfasından bir portföy ekle." : BaglantiYok, hata: true);
+            kart.Goster(_servis.Yuklendi ? "Önce Portföyüm sayfasından bir portföy ekle." : BaglantiYok, hata: true);
             return;
         }
 
@@ -427,29 +430,40 @@ public class AnaForm : XtraForm
     // Fiyatları günceller. Kendiliğinden çalışırken hata penceresi açmaz, durumu ekrana yazar.
     private async Task FiyatlariGuncelleAsync(bool kullaniciIstedi)
     {
-        if (_guncelleniyor)
-            return;
+        await _guncelleme.IsteAsync(kullaniciIstedi);
+        if (!IsDisposed)
+            SayfayiYenile();
+    }
 
-        _guncelleniyor = true;
+    // Seçili portföyün fiyatlarını günceller ve hangi portföyü güncellediğini döndürür.
+    private async Task<int?> SeciliyiGuncelleAsync(bool kullaniciIstedi)
+    {
+        int? guncellenen = _seciliPortfoy?.Id;
         SayfayiYenile();
         await CalistirAsync(async () =>
         {
-            if (_seciliPortfoy is null || _seciliPortfoy.Islemler.Count == 0)
+            // İlk açılışta portföyler bu işten hemen önce yüklenir, seçim o yüzden burada yeniden okunur.
+            guncellenen = _seciliPortfoy?.Id;
+            if (_seciliPortfoy is not Portfoy portfoy)
+                return;
+
+            // Elde varlık yoksa güncellenecek fiyat da yoktur.
+            if (portfoy.EldekiVarliklar().Count == 0)
             {
-                _durum = "";
+                _durum = (portfoy.Id, "");
                 return;
             }
 
-            List<string> hatalar = await _servis.FiyatlariGuncelleAsync(_seciliPortfoy);
-            _durum = hatalar.Count == 0
+            List<string> hatalar = await _servis.FiyatlariGuncelleAsync(portfoy);
+            _durum = (portfoy.Id, hatalar.Count == 0
                 ? $"Son güncelleme: {DateTime.Now:HH:mm}"
-                : $"{hatalar.Count} varlık güncellenemedi, son bilinen fiyat gösteriliyor";
-            if (kullaniciIstedi && hatalar.Count > 0)
+                : $"{hatalar.Count} varlık güncellenemedi, son bilinen fiyat gösteriliyor");
+
+            // Beklerken başka portföye geçildiyse bu portföyün hatası gösterilmez.
+            if (kullaniciIstedi && hatalar.Count > 0 && _seciliPortfoy?.Id == portfoy.Id)
                 HataGoster(string.Join(Environment.NewLine, hatalar));
         }, hatayiGoster: kullaniciIstedi);
-
-        _guncelleniyor = false;
-        SayfayiYenile();
+        return guncellenen;
     }
 
     // Bir işi yapar, hata olursa istenirse hata penceresini açar.
@@ -468,10 +482,9 @@ public class AnaForm : XtraForm
         try
         {
             // Veritabanına daha önce ulaşılamadıysa veriler her işten önce yeniden yüklenir.
-            if (!_yuklendi)
+            if (!_servis.Yuklendi)
             {
                 await _servis.YukleAsync();
-                _yuklendi = true;
                 _seciliPortfoy = _servis.Portfoyler.FirstOrDefault(p => p.Id == _seciliPortfoy?.Id) ?? _servis.Portfoyler.FirstOrDefault();
             }
 
@@ -485,7 +498,7 @@ public class AnaForm : XtraForm
         {
             // Veritabanı hatasında kaydın durumu bilinmez, sonraki işte her şey yeniden yüklenir.
             if (VeritabaniHatasi(hata))
-                _yuklendi = false;
+                _servis.BellektekileriUnut();
             mesaj = HataMesaji(hata);
         }
         finally

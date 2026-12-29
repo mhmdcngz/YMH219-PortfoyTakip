@@ -73,6 +73,9 @@ namespace PortfoyTakip.Veri.Migrations
                     b.Property<int>("PortfoyId")
                         .HasColumnType("int");
 
+                    b.Property<int>("Sira")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("Tarih")
                         .HasColumnType("datetime2");
 
@@ -164,6 +167,10 @@ namespace PortfoyTakip.Veri.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal?>("SatisFiyati")
+                        .HasPrecision(28, 8)
+                        .HasColumnType("decimal(28,8)");
 
                     b.HasDiscriminator().HasValue("Altin");
                 });

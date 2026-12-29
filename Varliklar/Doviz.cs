@@ -12,6 +12,9 @@ public class Doviz : Varlik
     // Bankanın dövizi bize sattığı kur.
     public decimal? SatisKuru { get; private set; }
 
+    // Döviz alırken bankanın satış kuru ödenir.
+    public override decimal? AlirkenFiyat => SatisKuru ?? SonFiyat;
+
     // Listede görünen tür adı.
     public override string Tur => "Döviz";
 

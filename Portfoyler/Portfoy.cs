@@ -38,7 +38,9 @@ public class Portfoy
     // Yeni alış veya satış ekler. Elde olandan fazlası satılamaz.
     public Islem IslemEkle(Varlik varlik, IslemTuru tur, decimal miktar, decimal birimFiyat, DateTime tarih)
     {
-        var islem = new Islem(this, varlik, tur, miktar, birimFiyat, tarih);
+        // Yeni işlem, aynı günün daha önce girilmiş işlemlerinden sonra gelir.
+        int sira = _islemler.Select(i => i.Sira).DefaultIfEmpty().Max() + 1;
+        var islem = new Islem(this, varlik, tur, miktar, birimFiyat, tarih, sira);
 
         // Yeni işlemle birlikte hesaplanır, satış fazlaysa hata oluşur ve işlem eklenmez.
         _ = new Pozisyon(varlik, IslemleriBul(varlik).Append(islem));
@@ -53,8 +55,8 @@ public class Portfoy
         if (!_islemler.Contains(islem))
             throw new ArgumentException("İşlem bu portföyde bulunamadı.");
 
-        // Yeni bilgiler önce ayrı bir işlemde denenir, hata varsa eski işlem bozulmaz.
-        var yeni = new Islem(this, islem.Varlik, tur, miktar, birimFiyat, tarih);
+        // Yeni bilgiler önce ayrı bir işlemde denenir, hata varsa eski işlem bozulmaz. İşlemin sırası değişmez.
+        var yeni = new Islem(this, islem.Varlik, tur, miktar, birimFiyat, tarih, islem.Sira);
         _ = new Pozisyon(islem.Varlik, IslemleriBul(islem.Varlik).Where(i => i != islem).Append(yeni));
 
         islem.BilgileriAl(yeni);
@@ -116,6 +118,10 @@ public class Portfoy
         _islemler.GroupBy(i => (i.Varlik.Tur, i.Varlik.Sembol))
             .Select(grup => new Pozisyon(grup.First().Varlik, grup))
             .ToList();
+
+    // Şu anda elde olan varlıkları bulur, tamamı satılanlar girmez.
+    public List<Varlik> EldekiVarliklar() =>
+        PozisyonlariHesapla().Where(p => p.Miktar > 0).Select(p => p.Varlik).ToList();
 
     // Bir varlığın işlemlerini bulur. Tür ve sembol birlikte varlığı tek başına belirler.
     private IEnumerable<Islem> IslemleriBul(Varlik varlik) =>

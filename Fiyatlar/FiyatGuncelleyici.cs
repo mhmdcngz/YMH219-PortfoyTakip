@@ -65,11 +65,13 @@ public class FiyatGuncelleyici
         return hatalar.Count == 0 ? null : $"{varlik.Ad} güncellenemedi. {string.Join(" ", hatalar)}";
     }
 
-    // Dövizde alış ve satış kuru, diğerlerinde tek fiyat kaydedilir.
+    // Dövizde ve altında alış ve satış fiyatı, diğerlerinde tek fiyat kaydedilir.
     private static void FiyatiKaydet(Varlik varlik, FiyatBilgisi bilgi)
     {
         if (varlik is Doviz doviz && bilgi.Satis is decimal satis)
             doviz.KurGuncelle(bilgi.Alis, satis, bilgi.Tarih);
+        else if (varlik is Altin altin && bilgi.Satis is decimal satisFiyati)
+            altin.FiyatlariGuncelle(bilgi.Alis, satisFiyati, bilgi.Tarih);
         else
             varlik.FiyatGuncelle(bilgi.Alis, bilgi.Tarih);
     }
