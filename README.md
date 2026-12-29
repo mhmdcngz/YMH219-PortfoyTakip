@@ -73,7 +73,7 @@ Fiyat kaynakları:
 Yalnızca programı kullanmak isteyenler içindir, kod veya DevExpress gerekmez.
 
 1. [Docker Desktop](https://www.docker.com/products/docker-desktop/)'ı kurup aç.
-2. [Releases](https://github.com/mhmdcngz/YMH219-PortfoyTakip/releases) sayfasından `PortfoyTakip-Kurulum-1.1.0.exe` dosyasını indirip çalıştır.
+2. [Releases](https://github.com/mhmdcngz/YMH219-PortfoyTakip/releases) sayfasından `PortfoyTakip-Kurulum-1.1.1.exe` dosyasını indirip çalıştır.
 3. Adımları izle. Gemini anahtarı isteğe bağlıdır.
 
 Kurulum programı veritabanı parolasını kendisi üretir ve SQL Server'ı Docker'da başlatır. İlk kurulumda SQL Server indirildiği için birkaç dakika sürebilir. Dosya dijital olarak imzalı değildir, Windows uyarı gösterirse "Ek bilgi" ve "Yine de çalıştır" seçilir.
